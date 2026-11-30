@@ -1,0 +1,436 @@
+import type { Firestore } from "firebase/firestore";
+import type { HistoryEntry } from "@/features/history/types/types";
+import { useHistoryStore } from "@/features/history/store";
+import type {
+  UserProfile,
+  WeightEntry,
+} from "@/features/profile/types/types";
+import { useProfileStore } from "@/features/profile/store";
+import { useAuthStore } from "@/features/auth/store";
+import { getFirebaseClient } from "@/features/auth/firebaseClient";
+import { toast } from "@/features/toast/store";
+import type { Workout } from "@/features/workouts/types/types";
+import { useWorkoutsStore } from "@/features/workouts/store";
+import { diffByDate, diffById } from "./diff";
+import {
+  deleteHistoryEntry,
+  deleteMeasurement,
+  deleteWorkout,
+  fetchCloudData,
+  subscribeCloudData,
+  writeHistoryEntry,
+  writeMeasurement,
+  writeMergedData,
+  writeProfile,
+  writeWorkout,
+} from "./firestore";
+import { mergeSnapshot, type SyncSnapshot } from "./merge";
+import { useSyncStore } from "./store";
+
+let activeUid: string | null = null;
+let activeDb: Firestore | null = null;
+let stopFns: (() => void)[] = [];
+let applyingRemote = false;
+let errorNotified = false;
+
+const pendingWorkouts = new Map<string, Workout | null>();
+const pendingHistory = new Map<string, HistoryEntry | null>();
+const pendingMeasurements = new Map<string, WeightEntry | null>();
+let pendingProfile: UserProfile | null = null;
+
+let workoutTimer: ReturnType<typeof setTimeout> | null = null;
+let historyTimer: ReturnType<typeof setTimeout> | null = null;
+let measurementTimer: ReturnType<typeof setTimeout> | null = null;
+let profileTimer: ReturnType<typeof setTimeout> | null = null;
+
+function localSnapshot(): SyncSnapshot {
+  return {
+    profile: useProfileStore.getState().profile,
+    workouts: useWorkoutsStore.getState().workouts,
+    history: useHistoryStore.getState().entries,
+    measurements: useProfileStore.getState().measurements,
+  };
+}
+
+function applySnapshot(snapshot: SyncSnapshot): void {
+  applyingRemote = true;
+  try {
+    useWorkoutsStore.setState({ workouts: snapshot.workouts });
+    useHistoryStore.setState({ entries: snapshot.history });
+    useProfileStore.getState().applyProfile(snapshot.profile);
+    useProfileStore.getState().applyMeasurements(snapshot.measurements);
+  } finally {
+    applyingRemote = false;
+  }
+}
+
+function markSynced(): void {
+  useSyncStore.getState().setStatus("synced", Date.now());
+}
+
+function handleSyncError(error: unknown): void {
+  const message =
+    typeof error === "object" && error !== null && "message" in error
+      ? String((error as { message: unknown }).message)
+      : "Cloud sync failed.";
+  useSyncStore.getState().setStatus("error", null, message);
+  if (!errorNotified) {
+    errorNotified = true;
+    toast.error(
+      "Cloud sync failed. Changes stay on this device and retry next sign-in.",
+    );
+  }
+}
+
+function schedule(
+  timer: ReturnType<typeof setTimeout> | null,
+  flush: () => void,
+): ReturnType<typeof setTimeout> {
+  if (timer) clearTimeout(timer);
+  return setTimeout(flush, 400);
+}
+
+function queueWorkout(workout: Workout): void {
+  pendingWorkouts.set(workout.id, workout);
+  workoutTimer = schedule(workoutTimer, () => {
+    workoutTimer = null;
+    void flushWorkouts();
+  });
+}
+
+function queueWorkoutDelete(id: string): void {
+  pendingWorkouts.set(id, null);
+  workoutTimer = schedule(workoutTimer, () => {
+    workoutTimer = null;
+    void flushWorkouts();
+  });
+}
+
+async function flushWorkouts(): Promise<void> {
+  const db = activeDb;
+  const uid = activeUid;
+  if (!db || !uid) return;
+  const entries = [...pendingWorkouts.entries()];
+  pendingWorkouts.clear();
+  try {
+    for (const [id, workout] of entries) {
+      if (workout) await writeWorkout(db, uid, workout);
+      else await deleteWorkout(db, uid, id);
+    }
+    markSynced();
+  } catch (error) {
+    handleSyncError(error);
+  }
+}
+
+function queueHistory(entry: HistoryEntry): void {
+  pendingHistory.set(entry.id, entry);
+  historyTimer = schedule(historyTimer, () => {
+    historyTimer = null;
+    void flushHistory();
+  });
+}
+
+function queueHistoryDelete(id: string): void {
+  pendingHistory.set(id, null);
+  historyTimer = schedule(historyTimer, () => {
+    historyTimer = null;
+    void flushHistory();
+  });
+}
+
+async function flushHistory(): Promise<void> {
+  const db = activeDb;
+  const uid = activeUid;
+  if (!db || !uid) return;
+  const entries = [...pendingHistory.entries()];
+  pendingHistory.clear();
+  try {
+    for (const [id, entry] of entries) {
+      if (entry) await writeHistoryEntry(db, uid, entry);
+      else await deleteHistoryEntry(db, uid, id);
+    }
+    markSynced();
+  } catch (error) {
+    handleSyncError(error);
+  }
+}
+
+function queueMeasurement(entry: WeightEntry): void {
+  pendingMeasurements.set(entry.date, entry);
+  measurementTimer = schedule(measurementTimer, () => {
+    measurementTimer = null;
+    void flushMeasurements();
+  });
+}
+
+function queueMeasurementDelete(date: string): void {
+  pendingMeasurements.set(date, null);
+  measurementTimer = schedule(measurementTimer, () => {
+    measurementTimer = null;
+    void flushMeasurements();
+  });
+}
+
+async function flushMeasurements(): Promise<void> {
+  const db = activeDb;
+  const uid = activeUid;
+  if (!db || !uid) return;
+  const entries = [...pendingMeasurements.entries()];
+  pendingMeasurements.clear();
+  try {
+    for (const [date, entry] of entries) {
+      if (entry) await writeMeasurement(db, uid, entry);
+      else await deleteMeasurement(db, uid, date);
+    }
+    markSynced();
+  } catch (error) {
+    handleSyncError(error);
+  }
+}
+
+function queueProfile(profile: UserProfile): void {
+  pendingProfile = profile;
+  profileTimer = schedule(profileTimer, () => {
+    profileTimer = null;
+    void flushProfile();
+  });
+}
+
+async function flushProfile(): Promise<void> {
+  const db = activeDb;
+  const uid = activeUid;
+  const profile = pendingProfile;
+  pendingProfile = null;
+  if (!db || !uid || !profile) return;
+  try {
+    await writeProfile(db, uid, profile);
+    markSynced();
+  } catch (error) {
+    handleSyncError(error);
+  }
+}
+
+function subscribeLocalStores(): (() => void)[] {
+  const unsubWorkouts = useWorkoutsStore.subscribe((state, previous) => {
+    if (applyingRemote || state.workouts === previous.workouts) return;
+    const diff = diffById(previous.workouts, state.workouts);
+    for (const workout of [...diff.added, ...diff.updated]) {
+      queueWorkout(workout);
+    }
+    for (const id of diff.removed) queueWorkoutDelete(id);
+  });
+
+  const unsubHistory = useHistoryStore.subscribe((state, previous) => {
+    if (applyingRemote || state.entries === previous.entries) return;
+    const diff = diffById(previous.entries, state.entries);
+    for (const entry of [...diff.added, ...diff.updated]) {
+      queueHistory(entry);
+    }
+    for (const id of diff.removed) queueHistoryDelete(id);
+  });
+
+  const unsubProfile = useProfileStore.subscribe((state, previous) => {
+    if (applyingRemote) return;
+    if (state.profile !== previous.profile) {
+      queueProfile(state.profile);
+    }
+    if (state.measurements !== previous.measurements) {
+      const diff = diffByDate(previous.measurements, state.measurements);
+      for (const entry of [...diff.added, ...diff.updated]) {
+        queueMeasurement(entry);
+      }
+      for (const date of diff.removed) queueMeasurementDelete(date);
+    }
+  });
+
+  return [unsubWorkouts, unsubHistory, unsubProfile];
+}
+
+function cloudHandlers() {
+  return {
+    onProfile: (profile: UserProfile) => {
+      const local = useProfileStore.getState().profile;
+      if ((local.updatedAt ?? 0) > (profile.updatedAt ?? 0)) {
+        queueProfile(local);
+        return;
+      }
+      if (JSON.stringify(local) === JSON.stringify(profile)) return;
+
+      applyingRemote = true;
+      try {
+        useProfileStore.getState().applyProfile(profile);
+        const authUser = useAuthStore.getState().user;
+        if (authUser) useProfileStore.getState().applyAuthUser(authUser);
+      } finally {
+        applyingRemote = false;
+      }
+    },
+    onWorkout: (workout: Workout) => {
+      const state = useWorkoutsStore.getState();
+      const existing = state.workouts.find((item) => item.id === workout.id);
+      if (
+        existing &&
+        (existing.updatedAt ?? 0) > (workout.updatedAt ?? 0)
+      ) {
+        queueWorkout(existing);
+        return;
+      }
+      if (existing && JSON.stringify(existing) === JSON.stringify(workout)) {
+        return;
+      }
+
+      applyingRemote = true;
+      try {
+        useWorkoutsStore.setState({
+          workouts: existing
+            ? state.workouts.map((item) =>
+                item.id === workout.id ? workout : item,
+              )
+            : [...state.workouts, workout],
+        });
+      } finally {
+        applyingRemote = false;
+      }
+    },
+    onWorkoutRemoved: (id: string) => {
+      const state = useWorkoutsStore.getState();
+      if (!state.workouts.some((workout) => workout.id === id)) return;
+      applyingRemote = true;
+      try {
+        useWorkoutsStore.setState({
+          workouts: state.workouts.filter((workout) => workout.id !== id),
+        });
+      } finally {
+        applyingRemote = false;
+      }
+    },
+    onHistory: (entry: HistoryEntry) => {
+      const state = useHistoryStore.getState();
+      const existing = state.entries.find((item) => item.id === entry.id);
+      if (existing && JSON.stringify(existing) === JSON.stringify(entry)) {
+        return;
+      }
+      applyingRemote = true;
+      try {
+        const entries = [
+          entry,
+          ...state.entries.filter((item) => item.id !== entry.id),
+        ]
+          .sort((a, b) => b.completedAt - a.completedAt)
+          .slice(0, 1000);
+        useHistoryStore.setState({ entries });
+      } finally {
+        applyingRemote = false;
+      }
+    },
+    onHistoryRemoved: (id: string) => {
+      const state = useHistoryStore.getState();
+      if (!state.entries.some((entry) => entry.id === id)) return;
+      applyingRemote = true;
+      try {
+        useHistoryStore.setState({
+          entries: state.entries.filter((entry) => entry.id !== id),
+        });
+      } finally {
+        applyingRemote = false;
+      }
+    },
+    onMeasurement: (entry: WeightEntry) => {
+      const local = useProfileStore
+        .getState()
+        .measurements.find((item) => item.date === entry.date);
+      if (local && local.updatedAt > entry.updatedAt) {
+        queueMeasurement(local);
+        return;
+      }
+      if (local && JSON.stringify(local) === JSON.stringify(entry)) return;
+
+      applyingRemote = true;
+      try {
+        useProfileStore.getState().applyMeasurement(entry);
+      } finally {
+        applyingRemote = false;
+      }
+    },
+    onMeasurementRemoved: (date: string) => {
+      const exists = useProfileStore
+        .getState()
+        .measurements.some((entry) => entry.date === date);
+      if (!exists) return;
+      applyingRemote = true;
+      try {
+        useProfileStore.getState().deleteMeasurement(date);
+      } finally {
+        applyingRemote = false;
+      }
+    },
+    onError: handleSyncError,
+  };
+}
+
+export async function startSync(uid: string): Promise<void> {
+  if (activeUid === uid && activeDb) return;
+  stopSync();
+
+  activeUid = uid;
+  errorNotified = false;
+  useSyncStore.getState().setStatus("syncing");
+
+  try {
+    const client = await getFirebaseClient();
+    if (!client) {
+      activeUid = null;
+      useSyncStore.getState().setStatus("unavailable");
+      return;
+    }
+    if (activeUid !== uid) return;
+    activeDb = client.db;
+
+    const remote = await fetchCloudData(client.db, uid);
+    if (activeUid !== uid) return;
+
+    const local = localSnapshot();
+    const merged = mergeSnapshot(local, remote);
+    applySnapshot(merged);
+
+    await writeMergedData(client.db, uid, remote, merged);
+    if (activeUid !== uid) return;
+
+    const unsubscribeCloud = await subscribeCloudData(
+      client.db,
+      uid,
+      cloudHandlers(),
+    );
+    if (activeUid !== uid) {
+      unsubscribeCloud();
+      return;
+    }
+
+    stopFns = [unsubscribeCloud, ...subscribeLocalStores()];
+    markSynced();
+  } catch (error) {
+    handleSyncError(error);
+  }
+}
+
+export function stopSync(): void {
+  for (const unsubscribe of stopFns) unsubscribe();
+  stopFns = [];
+  if (workoutTimer) clearTimeout(workoutTimer);
+  if (historyTimer) clearTimeout(historyTimer);
+  if (measurementTimer) clearTimeout(measurementTimer);
+  if (profileTimer) clearTimeout(profileTimer);
+  workoutTimer = null;
+  historyTimer = null;
+  measurementTimer = null;
+  profileTimer = null;
+  pendingWorkouts.clear();
+  pendingHistory.clear();
+  pendingMeasurements.clear();
+  pendingProfile = null;
+  activeUid = null;
+  activeDb = null;
+  applyingRemote = false;
+  useSyncStore.getState().setStatus("idle");
+}

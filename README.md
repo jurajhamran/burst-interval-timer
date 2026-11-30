@@ -1,7 +1,7 @@
 <div align="center">
   <img src="public/icon.svg" width="96" height="96" alt="Burst Logo" />
   <h1>Burst: Tabata &amp; Interval Timer</h1>
-  <p>Free offline Tabata and interval timer. Build custom work and rest workouts, drag to reorder, no sign-up. Your data stays on your device.</p>
+  <p>Free offline Tabata and interval timer. Build custom work and rest workouts, drag to reorder, no sign-up required. Your data stays on your device, with optional Google backup.</p>
 </div>
 
 ---
@@ -10,8 +10,9 @@
 
 - Create and edit workouts with work/rest items, rounds, prepare countdown, round rest, and skip-last-rest options.
 - Run workouts with audio cues, vibration, and a progress ring.
-- Bottom navigation (mobile) / left rail (desktop) for Workouts, History, and Settings.
-- History with sessions, total time, and day streak.
+- Bottom navigation for Profile, Workouts, and Settings.
+- Profile with session stats, charts, history, body details, and daily weight tracking.
+- Optional Google sign-in to back up and sync workouts, history, and measurements across devices. Everything still works without an account.
 - Settings for theme, sound, volume, vibration, and data backup/import.
 - Offline-ready PWA with install prompt support.
 
@@ -35,6 +36,10 @@ npm install
 npm run dev
 ```
 
+Cloud sync is optional. To enable it, copy `.env.example` to `.env.local`, fill in the
+Firebase web app config from the Firebase console, enable Google sign-in and Firestore, and
+deploy `firestore.rules`. Without those values the app runs local-only.
+
 ## Testing
 
 ```bash
@@ -49,19 +54,20 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Specs live in `e2e/`: `home`, `editor`, `timer`, `history`, `settings`. Fixtures in `e2e/fixtures`, shared helpers in `e2e/support`.
+Specs live in `e2e/`: `home`, `editor`, `timer`, `history`, `profile`, `settings`. Fixtures in `e2e/fixtures`, shared helpers in `e2e/support`.
 
 ## Project structure
 
-- `src/app` - app shell
 - `src/components` - shared UI components
-- `src/features` - feature modules (timer, workouts, editor, settings, history, backup, theme)
+- `src/features` - feature modules (timer, workouts, editor, settings, history, profile, auth, sync, backup, theme)
 - `src/pages` - route pages
 - `src/lib` - helpers (audio, formatting, vibration)
 - `src/router.tsx` - TanStack Router (hash history) configuration
+- `firestore.rules` - per-user Firestore security rules
 
 ## Notes
 
 - Path alias `@/*` maps to `src/*`.
 - Data is stored in the browser via Zustand persist (`localStorage`).
 - Backup export/import uses JSON files.
+- `/#/history` redirects to `/#/profile` for compatibility with older links.
