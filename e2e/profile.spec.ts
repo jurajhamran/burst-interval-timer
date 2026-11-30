@@ -14,9 +14,15 @@ test.describe("profile", () => {
   }) => {
     await page.goto("/#/profile");
 
-    await expect(page.getByRole("link", { name: "Profile" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Workouts" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Settings" })).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Profile", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Workouts", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Settings", exact: true }),
+    ).toBeVisible();
     await expect(page.getByRole("link", { name: "History" })).toHaveCount(0);
 
     await page.goto("/#/history");
@@ -49,15 +55,50 @@ test.describe("profile", () => {
     await seedHistory(page, historyEntries);
     await page.goto("/#/profile");
 
-    await expect(page.getByTestId("session-entry")).toHaveCount(2);
-    await expect(
-      page.getByTestId("session-entry").filter({ hasText: "Core Burner" }),
-    ).toBeVisible();
+    const snapshot = page.getByTestId("training-snapshot");
+    await expect(snapshot).toBeVisible();
+    await expect(snapshot).toContainText("Sessions");
+    await expect(snapshot).toContainText("Total time");
+    await expect(snapshot).toContainText("Day streak");
+
     await expect(
       page.getByRole("region", { name: "Training volume" }),
     ).toBeVisible();
     await expect(
       page.getByRole("region", { name: "Time by workout" }),
+    ).toBeVisible();
+
+    await page.getByRole("tab", { name: "Sessions" }).click();
+    await expect(page.getByTestId("session-entry")).toHaveCount(2);
+    await expect(
+      page.getByTestId("session-entry").filter({ hasText: "Core Burner" }),
+    ).toBeVisible();
+  });
+
+  test("switches between the training overview and sessions", async ({
+    page,
+  }) => {
+    await suppressSignInPrompt(page);
+    await seedHistory(page, historyEntries);
+    await page.goto("/#/profile");
+
+    await expect(page.getByRole("tab", { name: "Overview" })).toHaveAttribute(
+      "data-active",
+      "",
+    );
+    await expect(
+      page.getByRole("region", { name: "Training volume" }),
+    ).toBeVisible();
+
+    await page.getByRole("tab", { name: "Sessions" }).click();
+    await expect(page.getByTestId("session-entry")).toHaveCount(2);
+    await expect(
+      page.getByRole("region", { name: "Training volume" }),
+    ).toHaveCount(0);
+
+    await page.getByRole("tab", { name: "Overview" }).click();
+    await expect(
+      page.getByRole("region", { name: "Training volume" }),
     ).toBeVisible();
   });
 
@@ -74,11 +115,21 @@ test.describe("profile", () => {
     await page.getByRole("button", { name: "Save body details" }).click();
 
     await expect(page.getByText("Body details updated")).toBeVisible();
+    const details = page.getByRole("button", { name: /Body details/ });
+    await expect(details).toContainText("180 cm · Male · 30 yrs");
+
     await page.reload();
 
+    await expect(details).toContainText("180 cm · Male · 30 yrs");
+    await expect(page.getByLabel("Height")).toHaveCount(0);
+
+    await details.click();
     await expect(page.getByLabel("Height")).toHaveValue("180");
     await expect(page.getByLabel("Age")).toHaveValue("30");
     await expect(page.getByLabel("Gender")).toContainText("Male");
+
+    await details.click();
+    await expect(page.getByLabel("Height")).toHaveCount(0);
   });
 
   test("validates body details", async ({ page }) => {

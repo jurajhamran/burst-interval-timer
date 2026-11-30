@@ -115,8 +115,9 @@ suite. A green `npm run test:run` alone is not enough.
    ├─ components/
    │  ├─ layout/              PageContainer, PageHeader, TabsLayout, AppNav
    │  └─ ui/                  shadcn primitives + custom (DurationInput, OverflowMenu,
-   │                          ConfirmDialog, Button, dialog, alert-dialog, switch, slider,
-   │                          input, label, badge, separator, toast, avatar)
+   │                          ConfirmDialog, Button, card, tabs, collapsible, dialog,
+   │                          alert-dialog, switch, slider, input, label, badge, separator,
+   │                          toast, avatar)
    ├─ features/               feature modules, each owns its state + UI
    │  ├─ workouts/            store, config, types, copyName, WorkoutCard,
    │  │                       WorkoutPreviewModal
@@ -124,10 +125,10 @@ suite. A green `npm run test:run` alone is not enough.
    │  ├─ timer/               engine, store, cues, confetti, finishMessages, phaseIcons,
    │  │                       components/, hooks/
    │  ├─ history/             store, stats, charts, types, components/HistoryCharts,
-   │  │                       HistoryStats, HistoryList
+   │  │                       TrainingSnapshot, TrainingSection, HistoryList
    │  ├─ profile/             store, config, measurements, signInPrompt, types,
-   │  │                       components/ (AccountCard, BodyDetailsCard, WeightCard,
-   │  │                       WeightTrend), hooks/useSignInPrompt
+   │  │                       components/ (ProfileHero, BodySection, BodyDetailsCard,
+   │  │                       WeightCard, WeightTrend), hooks/useSignInPrompt
    │  ├─ auth/                firebaseClient (lazy init), store, useAuthListener
    │  ├─ sync/                engine, firestore, merge, diff, store
    │  ├─ settings/            store, types, SettingsScreen
@@ -163,7 +164,7 @@ static hosting simple and deep links working without server rewrites.
 | Path | Parent | Component | Notes |
 | --- | --- | --- | --- |
 | `/` | tabs | `HomePage` | workout list, preview modal |
-| `/profile` | tabs | `ProfilePage` | account, stats, charts, body details, weight, history |
+| `/profile` | tabs | `ProfilePage` | identity, training snapshot, body, training tabs |
 | `/history` | tabs | — | `beforeLoad` redirects to `/profile` (legacy links) |
 | `/settings` | tabs | `SettingsPage` | install, theme, sound, vibration, data |
 | `/workout/new` | tabs | `EditorPage` | new workout |
@@ -176,7 +177,8 @@ route, so the timer takes over the whole screen without the tab bar.
 
 `AppNav` is Profile / Workouts / Settings in that order (the `order-1/2/3` classes match the
 array order). Profile shows the signed-in Google avatar when available. History no longer
-has its own tab: stats, charts and the grouped session list live inside Profile.
+has its own tab: the snapshot, charts and grouped session list live inside Profile, with
+charts and sessions separated into the Training Overview/Sessions tabs.
 
 ### 5.2 Domain model
 
@@ -351,8 +353,8 @@ confirmation. `durationSeconds` is the **planned** total, not elapsed wall-clock
   matching the selected range. Not shown for "All time" (nothing precedes it).
 
 `features/history/components/HistoryCharts.tsx` renders both charts with Recharts and is
-**lazy-loaded** from `HistoryStats` (used by `ProfilePage`) so the library stays out of the
-entry chunk:
+**lazy-loaded** from `TrainingSection` (used by `ProfilePage`) so the library stays out of
+the entry chunk:
 
 ```tsx
 const HistoryCharts = lazy(() => import("@/features/history/components/HistoryCharts"));
@@ -459,12 +461,15 @@ Signing out clears the Firebase session and stops sync; local data is untouched.
 **Profile.** `features/profile/store.ts` (`tabata-profile`) owns `profile` and
 `measurements`. Weight is one entry per local day (`localDateKey`, padded `YYYY-MM-DD`),
 upserted by date and always stored in kg; height is stored in cm. Units only change
-display/input values. The units toggle writes to the store immediately so the weight card
-converts with it. Profile UI: `AccountCard` (avatar, local/Google state, sync status,
-sign-in/out), `HistoryStats` + `HistoryCharts`, `BodyDetailsCard` (height/gender/age/units;
-shadcn `Select`, `ToggleGroup`, and `Field`/`FieldLabel`/`FieldError`), `WeightCard` +
-`WeightTrend` (inline SVG) with a lazy `WeightDatePicker` (shadcn `Popover` + `Calendar`),
-and `HistoryList`.
+display/input values. The units toggle in the Body header writes to the store immediately
+so the weight module converts with it; an in-progress height input is converted too.
+`ProfilePage` composes: `ProfileHero` (avatar, local/Google state, sync status, sign-in/out),
+`TrainingSnapshot` (sessions / total time / day streak strip), `BodySection` (units toggle,
+`WeightCard` + `WeightTrend` inline SVG, lazy `WeightDatePicker`, collapsible recent entries,
+and a collapsible `BodyDetailsCard`), and `TrainingSection` (Overview/Sessions shadcn `Tabs`
+with lazy `HistoryCharts` and `HistoryList`). Body details default open when empty and
+collapsed to a summary when set. `BodyDetailsCard` uses shadcn `Select` and
+`Field`/`FieldLabel`/`FieldError`.
 
 **Sign-in nudge.** `useSignInPrompt` (mounted in `TabsLayout`) shows a toast only when
 Firebase is configured, the user is signed out, there is local data, the route is not
@@ -545,7 +550,7 @@ then subscribes to both Firestore and the local stores.
 **Formatting**
 
 - `formatDuration(seconds)` -> `m:ss`, minutes unbounded (90 min renders `90:00`).
-  `HistoryStats` has a local `formatTotal` for `1h 5m`; charts have `formatSecondsShort`.
+  `TrainingSnapshot` has a local `formatTotal` for `1h 5m`; charts have `formatSecondsShort`.
 - Dates use `Intl.DateTimeFormat(undefined, ...)` so they follow the user's locale.
 
 ---
@@ -565,9 +570,10 @@ then subscribes to both Firestore and the local stores.
    session-duration trend chart.
 6. **Recharts zero bars are invisible.** E2E bar-count assertions assume this; if you change
    to an explicit zero-height bar, those tests must change.
-7. **Workout names appear twice on Profile** (entry list + chart axis/caption). E2E must scope
-   by `data-testid="session-entry"` or by `role="region"`, never bare `getByText(name)`.
-8. **The History chart bundle is lazy.** Do not import Recharts from `HistoryStats`,
+7. **Workout names appear twice in Profile's training module** (Sessions list + chart
+   axis/caption), though in different tabs. E2E must scope by
+   `data-testid="session-entry"` or by `role="region"`, never bare `getByText(name)`.
+8. **The History chart bundle is lazy.** Do not import Recharts from `TrainingSection`,
    `ProfilePage`, or any eagerly loaded module, or the entry chunk grows by ~120 kB gzip.
 9. **`/run` lives outside `TabsLayout`.** If you move it under tabs, the tab bar appears
    during workouts.
@@ -623,8 +629,8 @@ e2e/
 ├─ editor.spec.ts           defaults, fixed rest rows, name limits, create, edit, delete
 ├─ timer.spec.ts            pause/resume, stop confirmation, finish screen, finish -> history
 ├─ history.spec.ts          delete entry, clear all, charts + range dropdown
-├─ profile.spec.ts          nav/redirect, local account, stats, body details, weight, units,
-│                           calendar date pick, weight edit/delete
+├─ profile.spec.ts          nav/redirect, local account, stats, training tabs, body details
+│                           collapse, weight, units, calendar date pick, weight edit/delete
 └─ settings.spec.ts         toggle persistence, backup reminder, export
 ```
 
@@ -646,6 +652,9 @@ Rules:
 - Don't assert on Recharts tooltips by hovering; assert `figcaption` summaries and bar counts.
 - Profile specs suppress the periodic sign-in nudge with an `addInitScript` that writes
   `tabata-signin-prompt-at`, so toasts don't race assertions.
+- Profile's Training tabs default to Overview. Click the Sessions tab before asserting
+  `session-entry` rows. Body details collapse to a summary once saved, so expand the
+  `Body details` trigger before reading the form after a reload.
 - Artifacts (`test-results/`, `playwright-report/`, `blob-report/`) are git- and ESLint-ignored.
 
 ---

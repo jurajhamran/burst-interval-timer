@@ -27,10 +27,6 @@ export function HistoryList() {
 
   return (
     <section className="w-full space-y-4">
-      <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-        History
-      </h2>
-
       {entries.length === 0 ? (
         <div className="flex w-full flex-col items-center justify-center gap-3 py-12 text-center">
           <HistoryIcon className="size-12 text-muted-foreground" />
@@ -47,7 +43,7 @@ export function HistoryList() {
                 <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   {group.label}
                 </h3>
-                <div className="w-full rounded-2xl border border-line bg-surface-2 divide-y divide-line overflow-hidden">
+                <div className="w-full divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface-3/40">
                   {group.entries.map((entry) => {
                     const timeOfDay = new Intl.DateTimeFormat(undefined, {
                       hour: "numeric",
@@ -90,9 +86,9 @@ export function HistoryList() {
           </div>
 
           <Button
-            variant="destructive"
-            size="md"
-            className="w-full"
+            variant="ghost"
+            size="sm"
+            className="w-full text-muted-foreground hover:text-destructive"
             onClick={() => setClearOpen(true)}
           >
             Clear history

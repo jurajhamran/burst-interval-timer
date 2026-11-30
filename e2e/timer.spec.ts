@@ -65,6 +65,7 @@ test.describe("timer", () => {
     await page.getByRole("button", { name: "Back" }).click();
 
     await page.getByRole("link", { name: "Profile" }).click();
+    await page.getByRole("tab", { name: "Sessions" }).click();
 
     const rows = page.getByTestId("session-entry");
     await expect(rows).toHaveCount(1);

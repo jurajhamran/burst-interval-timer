@@ -233,7 +233,7 @@ export default function HistoryCharts({ entries }: { entries: HistoryEntry[] }) 
     <div className="w-full space-y-6">
       <section
         aria-label="Training volume"
-        className="w-full rounded-2xl border border-line bg-surface-2 p-4"
+        className="w-full rounded-xl border border-line bg-surface-3/40 p-4"
       >
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-sm font-semibold">Training volume</h2>
@@ -299,7 +299,7 @@ export default function HistoryCharts({ entries }: { entries: HistoryEntry[] }) 
       {breakdown.length > 0 && (
         <section
           aria-label="Time by workout"
-          className="w-full rounded-2xl border border-line bg-surface-2 p-4"
+          className="w-full rounded-xl border border-line bg-surface-3/40 p-4"
         >
           <div className="flex items-baseline justify-between gap-3">
             <h2 className="text-sm font-semibold">Time by workout</h2>

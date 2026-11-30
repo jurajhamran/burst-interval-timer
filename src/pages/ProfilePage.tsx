@@ -2,11 +2,10 @@ import { PageContainer } from "@/components/layout/PageContainer";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useHistoryStore } from "@/features/history/store";
-import { HistoryStats } from "@/features/history/components/HistoryStats";
-import { HistoryList } from "@/features/history/components/HistoryList";
-import { AccountCard } from "@/features/profile/components/AccountCard";
-import { BodyDetailsCard } from "@/features/profile/components/BodyDetailsCard";
-import { WeightCard } from "@/features/profile/components/WeightCard";
+import { TrainingSnapshot } from "@/features/history/components/TrainingSnapshot";
+import { TrainingSection } from "@/features/history/components/TrainingSection";
+import { ProfileHero } from "@/features/profile/components/ProfileHero";
+import { BodySection } from "@/features/profile/components/BodySection";
 
 export function ProfilePage() {
   useDocumentTitle("Profile");
@@ -16,11 +15,10 @@ export function ProfilePage() {
     <PageContainer>
       <PageHeader title="Profile" />
       <div className="space-y-6 pb-6">
-        <AccountCard />
-        <HistoryStats entries={entries} />
-        <BodyDetailsCard />
-        <WeightCard />
-        <HistoryList />
+        <ProfileHero />
+        <TrainingSnapshot entries={entries} />
+        <BodySection />
+        <TrainingSection entries={entries} />
       </div>
     </PageContainer>
   );

@@ -6,6 +6,7 @@ test.describe("history", () => {
   test("deletes a single entry", async ({ page }) => {
     await seedHistory(page, historyEntries);
     await page.goto("/#/history");
+    await page.getByRole("tab", { name: "Sessions" }).click();
 
     const rows = page.getByTestId("session-entry");
     const coreRow = rows.filter({ hasText: "Core Burner" });
@@ -25,6 +26,7 @@ test.describe("history", () => {
   test("clears all history", async ({ page }) => {
     await seedHistory(page, historyEntries);
     await page.goto("/#/history");
+    await page.getByRole("tab", { name: "Sessions" }).click();
 
     await page.getByRole("button", { name: "Clear history" }).click();
     await expect(page.getByText("Clear all history?")).toBeVisible();
