@@ -97,6 +97,8 @@ export const WorkoutSchema = z.object({
   prepare: PrepareConfigSchema.default(DEFAULT_PREPARE),
   roundRest: RoundRestConfigSchema.default(DEFAULT_ROUND_REST),
   skipLastRest: z.boolean().default(DEFAULT_SKIP_LAST_REST),
+  /** Last local mutation, used to resolve cloud conflicts. */
+  updatedAt: z.number().int().nonnegative().optional(),
 });
 
 export type Workout = z.infer<typeof WorkoutSchema>;

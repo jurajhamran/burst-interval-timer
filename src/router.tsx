@@ -9,9 +9,10 @@ import {
   redirect,
 } from "@tanstack/react-router";
 import { useThemeSync } from "@/features/theme/hooks/useThemeSync";
+import { useAuthListener } from "@/features/auth/useAuthListener";
 import { PWABadge } from "@/pwa/PWABadge";
 import { HomePage } from "@/pages/HomePage";
-import { HistoryPage } from "@/pages/HistoryPage";
+import { ProfilePage } from "@/pages/ProfilePage";
 import { EditorPage } from "@/pages/EditorPage";
 import { RunPage } from "@/pages/RunPage";
 import { SettingsPage } from "@/pages/SettingsPage";
@@ -19,6 +20,7 @@ import { TabsLayout } from "@/components/layout/TabsLayout";
 
 function RootComponent() {
   useThemeSync();
+  useAuthListener();
   return (
     <>
       <Outlet />
@@ -44,7 +46,15 @@ const indexRoute = createRoute({
 const historyRoute = createRoute({
   getParentRoute: () => tabsRoute,
   path: "/history",
-  component: HistoryPage,
+  beforeLoad: () => {
+    throw redirect({ to: "/profile", replace: true });
+  },
+});
+
+const profileRoute = createRoute({
+  getParentRoute: () => tabsRoute,
+  path: "/profile",
+  component: ProfilePage,
 });
 
 const settingsRoute = createRoute({
@@ -83,6 +93,7 @@ const routeTree = rootRoute.addChildren([
   tabsRoute.addChildren([
     indexRoute,
     historyRoute,
+    profileRoute,
     settingsRoute,
     newWorkoutRoute,
     editWorkoutRoute,

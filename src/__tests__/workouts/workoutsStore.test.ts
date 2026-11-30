@@ -166,6 +166,36 @@ describe("useWorkoutsStore", () => {
     expect(useWorkoutsStore.getState().workouts).toHaveLength(0);
   });
 
+  it("stamps updatedAt on add and update", () => {
+    const before = Date.now();
+    const w2: Workout = {
+      id: "w2",
+      name: "Stamped",
+      rounds: 4,
+      items: [{ id: "i2", type: "work", label: "Work", duration: 20 }],
+      prepare: { enabled: false, duration: 10 },
+      roundRest: { enabled: false, duration: 10 },
+      skipLastRest: false,
+    };
+    useWorkoutsStore.getState().addWorkout(w2);
+    const added = useWorkoutsStore.getState().workouts[1];
+    expect(added.updatedAt).toBeGreaterThanOrEqual(before);
+
+    const updated: Workout = { ...added, name: "Renamed" };
+    useWorkoutsStore.getState().updateWorkout(updated);
+    const stored = useWorkoutsStore.getState().workouts[1];
+    expect(stored.name).toBe("Renamed");
+    expect(stored.updatedAt).toBeGreaterThanOrEqual(added.updatedAt ?? 0);
+  });
+
+  it("stamps updatedAt when duplicating", () => {
+    const newId = useWorkoutsStore.getState().duplicateWorkout("w1");
+    const copy = useWorkoutsStore
+      .getState()
+      .workouts.find((workout) => workout.id === newId);
+    expect(copy?.updatedAt).toBeGreaterThan(0);
+  });
+
   it("duplicates a workout successfully and returns new id", () => {
     const newId = useWorkoutsStore.getState().duplicateWorkout("w1");
     expect(newId).toBeDefined();

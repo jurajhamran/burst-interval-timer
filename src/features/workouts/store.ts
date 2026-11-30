@@ -293,9 +293,17 @@ export const useWorkoutsStore = create<WorkoutsState>()(
   persist(
     (set, get) => ({
       workouts: seededWorkouts,
-      addWorkout: (w) => set((state) => ({ workouts: [...state.workouts, w] })),
+      addWorkout: (w) =>
+        set((state) => ({
+          workouts: [...state.workouts, { ...w, updatedAt: Date.now() }],
+        })),
       addWorkouts: (list) =>
-        set((state) => ({ workouts: [...state.workouts, ...list] })),
+        set((state) => ({
+          workouts: [
+            ...state.workouts,
+            ...list.map((w) => ({ ...w, updatedAt: Date.now() })),
+          ],
+        })),
       duplicateWorkout: (id) => {
         const state = get();
         const index = state.workouts.findIndex((w) => w.id === id);
@@ -315,6 +323,7 @@ export const useWorkoutsStore = create<WorkoutsState>()(
           })),
           prepare: { ...original.prepare },
           roundRest: { ...original.roundRest },
+          updatedAt: Date.now(),
         };
         const workouts = [...state.workouts];
         workouts.splice(index + 1, 0, copy);
@@ -323,7 +332,9 @@ export const useWorkoutsStore = create<WorkoutsState>()(
       },
       updateWorkout: (w) =>
         set((state) => ({
-          workouts: state.workouts.map((item) => (item.id === w.id ? w : item)),
+          workouts: state.workouts.map((item) =>
+            item.id === w.id ? { ...w, updatedAt: Date.now() } : item,
+          ),
         })),
       deleteWorkout: (id) =>
         set((state) => ({

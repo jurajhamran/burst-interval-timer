@@ -12,13 +12,15 @@ runs entirely in the browser as an installable PWA.
 
 - Package name: `tabata-timer-pwa` (internal), product name: `Burst`
 - Production URL: `https://burst.jurajhamran.com`
-- No backend, no accounts, no analytics, no sync. All user data lives in `localStorage`.
+- Local-first: every feature works without an account and all user data lives in
+  `localStorage`. An **optional** Google sign-in adds Firestore backup/sync; there is no
+  other backend, no analytics, and no server-side account system.
 - Target form factor: phone first, usable on desktop (wider layout at `md:`).
 - Core loop: build a workout of work/rest items -> run it with audio/vibration cues ->
   the finished session is appended to History.
 
-The product promise is "your data stays on your device". Any feature that needs a server
-or an account is out of scope by design.
+The product promise is "your data stays on your device" by default. Cloud sync is opt-in
+and never required; signed-out users keep the full app.
 
 ---
 
@@ -37,7 +39,8 @@ or an account is out of scope by design.
 | Validation | Zod 4 (schemas double as types) |
 | Forms | React Hook Form 7 + `@hookform/resolvers/zod` |
 | Drag & drop | `@dnd-kit/core` + `@dnd-kit/sortable` |
-| Charts | Recharts 3 (lazy-loaded, History only) |
+| Charts | Recharts 3 (lazy-loaded, History/Profile only) |
+| Cloud (optional) | Firebase 12 — Auth (Google redirect) + Firestore (persistent cache) |
 | Effects | `canvas-confetti`, Web Audio API, Vibration API, Screen Wake Lock |
 | PWA | `vite-plugin-pwa` (Workbox), `virtual:pwa-register/react` |
 | Unit tests | Vitest 5, **node environment** (no DOM) |
@@ -53,6 +56,7 @@ or an account is out of scope by design.
 
 ```bash
 npm install
+cp .env.example .env.local   # fill Firebase web config (optional; app works without)
 npm run dev            # Vite dev server (default :5173)
 
 npm run build          # tsc -b && vite build
@@ -93,6 +97,7 @@ suite. A green `npm run test:run` alone is not enough.
 ├─ components.json            shadcn config (base-nova, baseColor neutral, css vars)
 ├─ eslint.config.js           flat config + ignores for generated dirs
 ├─ pwa-assets.config.ts       icon/asset preset generated from public/icon.svg
+├─ firestore.rules            per-user Firestore access rules (deploy in Firebase console)
 ├─ playwright.config.ts       testDir ./e2e, baseURL http://localhost:4173
 ├─ tsconfig.json              solution file -> app / node / e2e
 ├─ tsconfig.app.json          src/**
@@ -106,19 +111,25 @@ suite. A green `npm run test:run` alone is not enough.
    ├─ router.tsx              all routes, hash history
    ├─ index.css               design tokens, @theme mapping, timer layout CSS
    ├─ schemas.ts              barrel re-exporting all domain schemas
-   ├─ pages/                  thin route components (Home, History, Editor, Run, Settings)
+   ├─ pages/                  thin route components (Home, Profile, Editor, Run, Settings)
    ├─ components/
    │  ├─ layout/              PageContainer, PageHeader, TabsLayout, AppNav
    │  └─ ui/                  shadcn primitives + custom (DurationInput, OverflowMenu,
    │                          ConfirmDialog, Button, dialog, alert-dialog, switch, slider,
-   │                          input, label, badge, separator, toast)
+   │                          input, label, badge, separator, toast, avatar)
    ├─ features/               feature modules, each owns its state + UI
    │  ├─ workouts/            store, config, types, copyName, WorkoutCard,
    │  │                       WorkoutPreviewModal
    │  ├─ editor/              EditorScreen, SortableItemList/Row
    │  ├─ timer/               engine, store, cues, confetti, finishMessages, phaseIcons,
    │  │                       components/, hooks/
-   │  ├─ history/             store, stats, charts, types, components/HistoryCharts
+   │  ├─ history/             store, stats, charts, types, components/HistoryCharts,
+   │  │                       HistoryStats, HistoryList
+   │  ├─ profile/             store, config, measurements, signInPrompt, types,
+   │  │                       components/ (AccountCard, BodyDetailsCard, WeightCard,
+   │  │                       WeightTrend), hooks/useSignInPrompt
+   │  ├─ auth/                firebaseClient (lazy init), store, useAuthListener
+   │  ├─ sync/                engine, firestore, merge, diff, store
    │  ├─ settings/            store, types, SettingsScreen
    │  ├─ backup/              backup, io, lastBackup, types
    │  ├─ theme/               store, applyTheme, ThemeSwitcher, hooks/useThemeSync
@@ -146,13 +157,14 @@ There is **no** `src/app` directory (the README still mentions one; it is stale)
 
 ### 5.1 Routing
 
-Hash history (`createHashHistory`), so every URL looks like `/#/history`. This keeps
+Hash history (`createHashHistory`), so every URL looks like `/#/profile`. This keeps
 static hosting simple and deep links working without server rewrites.
 
 | Path | Parent | Component | Notes |
 | --- | --- | --- | --- |
 | `/` | tabs | `HomePage` | workout list, preview modal |
-| `/history` | tabs | `HistoryPage` | stats, charts, grouped entries |
+| `/profile` | tabs | `ProfilePage` | account, stats, charts, body details, weight, history |
+| `/history` | tabs | — | `beforeLoad` redirects to `/profile` (legacy links) |
 | `/settings` | tabs | `SettingsPage` | install, theme, sound, vibration, data |
 | `/workout/new` | tabs | `EditorPage` | new workout |
 | `/workout/$id` | tabs | `EditorPage` | edit; unknown id redirects home |
@@ -162,8 +174,9 @@ static hosting simple and deep links working without server rewrites.
 `TabsLayout` renders a scrollable `<main>` plus `AppNav`. `RunPage` is a child of the root
 route, so the timer takes over the whole screen without the tab bar.
 
-`AppNav` visual order is controlled by `order-1/2/3` classes, not array order: the array is
-Workouts, History, Settings; the rendered order is History, Workouts, Settings.
+`AppNav` is Profile / Workouts / Settings in that order (the `order-1/2/3` classes match the
+array order). Profile shows the signed-in Google avatar when available. History no longer
+has its own tab: stats, charts and the grouped session list live inside Profile.
 
 ### 5.2 Domain model
 
@@ -176,6 +189,7 @@ Workout {
   prepare: { enabled, duration }          // default { true, 5 }
   roundRest: { enabled, duration }        // default { false, 30 }
   skipLastRest: boolean                   // default true
+  updatedAt?: number             // epoch ms of the last local mutation (sync only)
 }
 
 SessionItem {
@@ -193,7 +207,26 @@ HistoryEntry {
   durationSeconds: number        // > 0
   rounds: number                 // >= 1
 }
+
+UserProfile {
+  displayName, email, photoURL   // filled from the Google account, nullable
+  heightCm: number | null        // 50..250, stored metric
+  gender: "male" | "female" | "other" | "prefer_not_to_say" | null
+  age: number | null             // int 13..120
+  units: "metric" | "imperial"   // display preference only; data stays kg/cm
+  updatedAt: number              // conflict resolution for cloud sync
+}
+
+WeightEntry {
+  date: string                   // local day, padded YYYY-MM-DD (also the Firestore doc id)
+  weightKg: number               // 20..400, always metric
+  updatedAt: number
+}
 ```
+
+Profile limits live in `features/profile/config.ts` (`PROFILE_LIMITS`). Units are a display
+preference: weight is always stored in kilograms and height in centimetres, and the profile
+UI converts on read/write.
 
 Zod schemas in `features/*/types/schemas.ts` are the single source of truth; TypeScript
 types are `z.infer` of them. Each store exposes a `normalizeX(raw)` helper that
@@ -219,6 +252,8 @@ All stores use Zustand `persist` with `localStorage`. Storage keys keep the lega
 | `tabata-history` | `useHistoryStore` | 1 | `{ state: { entries }, version: 1 }` |
 | `tabata-settings` | `useSettingsStore` | 1 | sound, volume, vibration, confetti, lastBackupAt |
 | `tabata-theme` | `useThemeStore` | 0 (implicit) | `{ state: { theme } }` |
+| `tabata-profile` | `useProfileStore` | 1 | `{ state: { profile, measurements }, version: 1 }` |
+| `tabata-signin-prompt-at` | none (raw `localStorage`) | — | epoch ms of the last sign-in nudge |
 
 - The timer store is **not** persisted. Refreshing mid-workout loses the session. This is
   intentional; "resume interrupted session" was explicitly declined.
@@ -235,6 +270,8 @@ All stores use Zustand `persist` with `localStorage`. Storage keys keep the lega
   `vibrationEnabled: true`, `confettiEnabled: true`, `lastBackupAt: null`.
 - History is capped at **1000 entries** in both `addEntry` and `addEntries`. Stats and
   charts derive from that array, so "total time" means "last 1000 sessions", not lifetime.
+- `updatedAt` on workouts is optional so pre-sync payloads still parse; mutations stamp
+  `Date.now()` and sync treats a missing value as `0`.
 
 ### 5.4 Timer engine
 
@@ -314,13 +351,16 @@ confirmation. `durationSeconds` is the **planned** total, not elapsed wall-clock
   matching the selected range. Not shown for "All time" (nothing precedes it).
 
 `features/history/components/HistoryCharts.tsx` renders both charts with Recharts and is
-**lazy-loaded** from `HistoryPage` so the library stays out of the entry chunk:
+**lazy-loaded** from `HistoryStats` (used by `ProfilePage`) so the library stays out of the
+entry chunk:
 
 ```tsx
 const HistoryCharts = lazy(() => import("@/features/history/components/HistoryCharts"));
 ```
 
 Build output confirms a separate `HistoryCharts-*.js` chunk (~419 kB raw / ~121 kB gzip).
+`WeightDatePicker` is lazy-loaded the same way, so `react-day-picker`/`date-fns` stay in a
+separate ~96 kB raw (~30 kB gzip) chunk.
 
 Chart rendering rules that matter:
 
@@ -399,7 +439,67 @@ ring-left / controls-right on short viewports; a container query on `.timer-ring
 countdown, and short-portrait queries cap the ring. Prefer editing those classes over
 duplicating layout logic in components.
 
-### 5.10 Layout shell
+### 5.10 Auth, profile and cloud sync
+
+**Firebase config.** `VITE_FIREBASE_*` values come from `.env.local` (see `.env.example`);
+they are public client config. `features/auth/firebaseClient.ts` loads `firebase/app`,
+`firebase/auth` and `firebase/firestore` **dynamically** so the entry chunk does not include
+the SDK. `isFirebaseConfigured` is false when any required value is empty or starts with
+`REPLACE_ME`, which is how the app runs local-only out of the box. Firestore is initialized
+with `persistentLocalCache` + `persistentMultipleTabManager`; a second initialization (HMR)
+falls back to `getFirestore`.
+
+**Auth.** Google is the only provider and uses `signInWithRedirect`, not a popup (mobile
+browsers block popups). `initAuth()` runs once from `useAuthListener` at the root route:
+it subscribes to `onAuthStateChanged`, maps the Firebase user into `AuthUserSchema`, and
+mirrors the display name/email/avatar into the profile store via `applyAuthUser`. The
+redirect result is consumed once with `getRedirectResult` to show the "Signed in as …" toast.
+Signing out clears the Firebase session and stops sync; local data is untouched.
+
+**Profile.** `features/profile/store.ts` (`tabata-profile`) owns `profile` and
+`measurements`. Weight is one entry per local day (`localDateKey`, padded `YYYY-MM-DD`),
+upserted by date and always stored in kg; height is stored in cm. Units only change
+display/input values. The units toggle writes to the store immediately so the weight card
+converts with it. Profile UI: `AccountCard` (avatar, local/Google state, sync status,
+sign-in/out), `HistoryStats` + `HistoryCharts`, `BodyDetailsCard` (height/gender/age/units;
+shadcn `Select`, `ToggleGroup`, and `Field`/`FieldLabel`/`FieldError`), `WeightCard` +
+`WeightTrend` (inline SVG) with a lazy `WeightDatePicker` (shadcn `Popover` + `Calendar`),
+and `HistoryList`.
+
+**Sign-in nudge.** `useSignInPrompt` (mounted in `TabsLayout`) shows a toast only when
+Firebase is configured, the user is signed out, there is local data, the route is not
+`/profile`, and the last nudge was at least 7 days ago (`tabata-signin-prompt-at`).
+
+**Firestore layout.**
+
+```
+users/{uid}                        profile document (UserProfile + createdAt)
+users/{uid}/workouts/{workoutId}   Workout
+users/{uid}/history/{entryId}      HistoryEntry
+users/{uid}/measurements/{date}    WeightEntry (doc id = YYYY-MM-DD)
+```
+
+`firestore.rules` allows read/write only when `request.auth.uid == userId`. Deploy the
+rules in the Firebase console (or `firebase deploy --only firestore:rules`).
+
+**Sync model.** `features/sync/engine.ts` runs only while signed in. On start it fetches the
+cloud snapshot, merges it with local data, applies the merged snapshot, writes the diff back,
+then subscribes to both Firestore and the local stores.
+
+- Workouts: newest `updatedAt` wins per id; missing counts as `0`; local wins ties.
+- History: union by id (immutable), sorted by `completedAt`, capped at 1000.
+- Measurements: one per date; newest `updatedAt` wins; remote wins ties.
+- Profile: newer `updatedAt` wins, and the newer doc's explicit values override; missing
+  (`undefined`) optional fields fall back to the older doc.
+- Local changes are diffed (`diff.ts`), queued and written through after a 400 ms debounce.
+  Deletes are written immediately through the same queue.
+- `applyingRemote` guards the store subscriptions so cloud-applied changes are not echoed
+  back. Remote handlers compare timestamps and re-queue local data when local is newer.
+- Sync failures set the `sync` store status to `error`, show one toast per session, and keep
+  changes local; they retry on the next sign-in. `writeMergedData` batches at 450 writes and
+  strips `undefined` recursively because Firestore rejects it.
+
+### 5.11 Layout shell
 
 - `PageContainer`: `mx-auto w-full max-w-md px-5 md:max-w-2xl`. Every tab page uses it.
 - `PageHeader`: page title (h1) plus optional right slot.
@@ -445,7 +545,7 @@ duplicating layout logic in components.
 **Formatting**
 
 - `formatDuration(seconds)` -> `m:ss`, minutes unbounded (90 min renders `90:00`).
-  `HistoryPage` has a local `formatTotal` for `1h 5m`; charts have `formatSecondsShort`.
+  `HistoryStats` has a local `formatTotal` for `1h 5m`; charts have `formatSecondsShort`.
 - Dates use `Intl.DateTimeFormat(undefined, ...)` so they follow the user's locale.
 
 ---
@@ -465,20 +565,34 @@ duplicating layout logic in components.
    session-duration trend chart.
 6. **Recharts zero bars are invisible.** E2E bar-count assertions assume this; if you change
    to an explicit zero-height bar, those tests must change.
-7. **Workout names appear twice on History** (entry list + chart axis/caption). E2E must scope
+7. **Workout names appear twice on Profile** (entry list + chart axis/caption). E2E must scope
    by `data-testid="session-entry"` or by `role="region"`, never bare `getByText(name)`.
-8. **The History chart bundle is lazy.** Do not import Recharts from `HistoryPage` or any
-   eagerly loaded module, or the entry chunk grows by ~120 kB gzip.
+8. **The History chart bundle is lazy.** Do not import Recharts from `HistoryStats`,
+   `ProfilePage`, or any eagerly loaded module, or the entry chunk grows by ~120 kB gzip.
 9. **`/run` lives outside `TabsLayout`.** If you move it under tabs, the tab bar appears
    during workouts.
 10. **Audio requires a gesture.** Any new sound must be reachable after `unlockAudio()`.
 11. **`getTotalSeconds` and `buildPhases` are the only phase math.** Do not duplicate the
     prepare/round-rest/skip-last-rest rules in components.
-12. **Local day boundaries, not UTC.** `dayKey` and chart buckets use local dates; do date
-    arithmetic with `Date#setDate`, never by subtracting 86_400_000 ms (DST).
+12. **Local day boundaries, not UTC.** `dayKey`, chart buckets and measurement dates use local
+    dates; do date arithmetic with `Date#setDate`, never by subtracting 86_400_000 ms (DST).
+    `dayKey` is non-padded; profile measurements use padded `YYYY-MM-DD` (`localDateKey`).
 13. **shadcn here is Base UI, not Radix.** Props/behaviour differ (`data-checked`,
     `onCheckedChange`, `render` instead of `asChild` in places). Check the existing
     primitive before assuming Radix APIs.
+14. **Cloud sync is optional and must stay that way.** Nothing on the local path may require
+    Firebase, a signed-in user, or the network. `isFirebaseConfigured` false must boot a fully
+    working local app (covered by `e2e/profile.spec.ts`).
+15. **Store metrics, display units.** Weight is always kg and height always cm; convert only
+    at the UI boundary. Do not persist pounds/inches.
+16. **Firestore rejects `undefined`.** Any new synced field must be optional in the schema and
+    pass through `stripUndefined` (or be omitted) before `setDoc`/batch writes.
+17. **Auth uses redirect, not popup.** `signInWithRedirect` is deliberate for mobile; do not
+    switch to `signInWithPopup`.
+18. **Sync writes are debounced and guarded.** `applyingRemote` must wrap every store update
+    driven by Firestore, or the app will echo cloud data back and loop.
+19. **`/history` is a redirect, not a page.** Keep it so old links and installed-PWA history
+    entries keep working.
 
 ---
 
@@ -494,7 +608,9 @@ duplicating layout logic in components.
 - `src/__tests__/factories.ts` holds shared builders; `charts.test.ts` and `stats.test.ts`
   use fixed `new Date(2026, 10, 10, 12).getTime()` timestamps.
 - Cover: engine phase building, timer store transitions, workout CRUD, validation, copy-name
-  rules, history stats/charts, backup parse/plan, last-backup formatting.
+  rules, history stats/charts, backup parse/plan, last-backup formatting, profile/measurement
+  schemas and conversions, sync merge/diff, and the sign-in prompt policy. `signInPrompt.test.ts`
+  stubs `localStorage` with `vi.stubGlobal` because the environment is node.
 
 ### E2E tests (Playwright)
 
@@ -507,6 +623,8 @@ e2e/
 ├─ editor.spec.ts           defaults, fixed rest rows, name limits, create, edit, delete
 ├─ timer.spec.ts            pause/resume, stop confirmation, finish screen, finish -> history
 ├─ history.spec.ts          delete entry, clear all, charts + range dropdown
+├─ profile.spec.ts          nav/redirect, local account, stats, body details, weight, units,
+│                           calendar date pick, weight edit/delete
 └─ settings.spec.ts         toggle persistence, backup reminder, export
 ```
 
@@ -514,6 +632,9 @@ Rules:
 
 - Config: Chromium only, `baseURL http://localhost:4173`, webServer runs
   `npm run dev -- --port 4173 --strictPort`, `reuseExistingServer` outside CI.
+- E2E forces local-only mode by setting every `VITE_FIREBASE_*` var to `""` in the webServer
+  env (empty process vars win over `.env.local`). This keeps tests off any real Firebase
+  project and stops the sign-in prompt from racing assertions.
 - Seed state with `page.addInitScript` writing the exact persist envelope
   (`{ state: {...}, version: n }`) — this is why storage versions matter.
 - **Use relative imports in `e2e/`** (`../../src/...`). Playwright's runtime does not resolve
@@ -523,6 +644,8 @@ Rules:
 - Scope ambiguous text to a container (`getByTestId("session-entry")`,
   `getByRole("region", { name: "Training volume" })`).
 - Don't assert on Recharts tooltips by hovering; assert `figcaption` summaries and bar counts.
+- Profile specs suppress the periodic sign-in nudge with an `addInitScript` that writes
+  `tabata-signin-prompt-at`, so toasts don't race assertions.
 - Artifacts (`test-results/`, `playwright-report/`, `blob-report/`) are git- and ESLint-ignored.
 
 ---
@@ -530,11 +653,20 @@ Rules:
 ## 9. Known gaps / intentional omissions
 
 - Workout preview modal has no `role="dialog"` or focus trap; E2E asserts its heading instead.
-- No route-level code splitting; only the charts chunk is split. The main bundle is ~712 kB
-  raw (~231 kB gzip), so `vite build` prints a >500 kB warning.
+- No route-level code splitting; only the charts and date-picker chunks plus the Firebase SDK
+  are split. The main bundle is ~712 kB raw (~231 kB gzip), so `vite build` prints a >500 kB
+  warning.
 - No lifetime counters (see invariant 3).
 - No resume-after-reload, no background notifications, no per-phase history data.
-- No accounts, sync, or cloud backup by design.
+- Cloud sync covers workouts, history, profile and body measurements; it does not sync
+  settings/theme (those stay device-local).
+- Google is the only auth provider; there is no email/password, account deletion, or
+  in-app "delete my cloud data" flow (users can delete documents from the Firebase console).
+- The sync engine has no explicit offline queue: failed writes are dropped after the error
+  toast and only retried by later mutations or the next sign-in.
+- There are no deletion tombstones. Deleting a workout/history entry/measurement while signed
+  out is local-only; signing in merges the cloud copy back (union merge). Deleting while
+  signed in does propagate.
 - No dark/light screenshot regression tests; visual checks are manual.
 - `README.md` project structure still lists a non-existent `src/app`.
 
@@ -573,3 +705,15 @@ Rules:
    parse.
 2. Bump `tabata-workouts` version and rely on `migrate` + `normalizeWorkout`.
 3. Update the editor defaults and the E2E seed fixtures.
+4. If the field must sync, make sure the mutation stamps `updatedAt` (the merge uses it) and
+   that the value is JSON-safe and has no `undefined` (see invariant 16).
+
+**Add a synced collection or field**
+
+1. Add the Zod schema to the owning feature and make new fields optional/defaulted so old
+   local and cloud documents still parse.
+2. Add read/write/subscribe support in `features/sync/firestore.ts` and wire the handlers in
+   `engine.ts` (wrap remote store updates in `applyingRemote`).
+3. Include the collection in `SyncSnapshot`, `mergeSnapshot` and `writeMergedData`.
+4. Add unit tests for the merge rule and an E2E assertion on the local behavior (sync itself
+   is not E2E-tested because there is no Firebase emulator).
