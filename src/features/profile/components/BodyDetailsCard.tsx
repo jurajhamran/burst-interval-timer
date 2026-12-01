@@ -100,70 +100,70 @@ export function BodyDetailsCard() {
 
   return (
     <div className="space-y-4">
-      <Field data-invalid={!!errors.heightCm}>
-        <FieldLabel
-          htmlFor={units === "metric" ? "height-cm" : "height-ft"}
-          className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-        >
-          Height
-        </FieldLabel>
-        {units === "metric" ? (
-          <div className="flex items-center gap-2">
-            <Input
-              id="height-cm"
-              type="number"
-              inputMode="decimal"
-              min={50}
-              max={250}
-              step="0.1"
-              placeholder="175"
-              value={heightCm}
-              aria-invalid={!!errors.heightCm}
-              aria-describedby={errors.heightCm ? "height-error" : undefined}
-              onChange={(event) => setHeightCm(event.target.value)}
-            />
-            <span className="text-sm text-muted-foreground">cm</span>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2">
-            <Input
-              id="height-ft"
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={8}
-              placeholder="5"
-              aria-label="Height feet"
-              aria-invalid={!!errors.heightCm}
-              aria-describedby={errors.heightCm ? "height-error" : undefined}
-              value={heightFeet}
-              onChange={(event) => setHeightFeet(event.target.value)}
-            />
-            <span className="text-sm text-muted-foreground">ft</span>
-            <Input
-              type="number"
-              inputMode="numeric"
-              min={0}
-              max={11}
-              step="0.1"
-              placeholder="9"
-              aria-label="Height inches"
-              aria-invalid={!!errors.heightCm}
-              aria-describedby={errors.heightCm ? "height-error" : undefined}
-              value={heightInches}
-              onChange={(event) => setHeightInches(event.target.value)}
-            />
-            <span className="text-sm text-muted-foreground">in</span>
-          </div>
-        )}
-        {errors.heightCm && (
-          <FieldError id="height-error" className="text-xs">
-            {errors.heightCm}
-          </FieldError>
-        )}
-      </Field>
+      <div className="grid w-1/2 grid-cols-1 gap-3">
+        <Field data-invalid={!!errors.heightCm}>
+          <FieldLabel
+            htmlFor={units === "metric" ? "height-cm" : "height-ft"}
+            className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+          >
+            Height
+          </FieldLabel>
+          {units === "metric" ? (
+            <div className="flex items-center gap-2">
+              <Input
+                id="height-cm"
+                type="number"
+                inputMode="decimal"
+                min={50}
+                max={250}
+                step="0.1"
+                placeholder="175"
+                value={heightCm}
+                aria-invalid={!!errors.heightCm}
+                aria-describedby={errors.heightCm ? "height-error" : undefined}
+                onChange={(event) => setHeightCm(event.target.value)}
+              />
+              <span className="text-sm text-muted-foreground">cm</span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              <Input
+                id="height-ft"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={8}
+                placeholder="5"
+                aria-label="Height feet"
+                aria-invalid={!!errors.heightCm}
+                aria-describedby={errors.heightCm ? "height-error" : undefined}
+                value={heightFeet}
+                onChange={(event) => setHeightFeet(event.target.value)}
+              />
+              <span className="text-sm text-muted-foreground">ft</span>
+              <Input
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={11}
+                step="0.1"
+                placeholder="9"
+                aria-label="Height inches"
+                aria-invalid={!!errors.heightCm}
+                aria-describedby={errors.heightCm ? "height-error" : undefined}
+                value={heightInches}
+                onChange={(event) => setHeightInches(event.target.value)}
+              />
+              <span className="text-sm text-muted-foreground">in</span>
+            </div>
+          )}
+          {errors.heightCm && (
+            <FieldError id="height-error" className="text-xs">
+              {errors.heightCm}
+            </FieldError>
+          )}
+        </Field>
 
-      <div className="grid grid-cols-2 gap-3">
         <Field>
           <FieldLabel
             htmlFor="profile-gender"
@@ -222,7 +222,7 @@ export function BodyDetailsCard() {
       <Button
         variant="secondary"
         size="md"
-        className="w-full"
+        className="w-full sm:w-auto"
         onClick={handleSave}
       >
         Save body details

@@ -1,4 +1,5 @@
 import { useState, useRef } from "react";
+import { Link } from "@tanstack/react-router";
 import { ThemeSwitcher } from "@/features/theme/components/ThemeSwitcher";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { InstallButton } from "@/pwa/InstallButton";
@@ -10,7 +11,7 @@ import { useSettingsStore } from "../store";
 import { unlockAudio } from "@/lib/audio";
 import { cuePhaseStart } from "@/features/timer/cues";
 import { canVibrate, vibrate } from "@/lib/vibrate";
-import { Download, Upload, AlertTriangle } from "lucide-react";
+import { Download, Upload, AlertTriangle, ChevronRight } from "lucide-react";
 import { exportBackup, readBackupFile } from "@/features/backup/io";
 import { formatLastBackup, isBackupStale } from "@/features/backup/lastBackup";
 import { toast } from "@/features/toast/store";
@@ -315,6 +316,44 @@ export function SettingsScreen() {
                 }}
               />
             </div>
+          </div>
+        </section>
+
+        <section>
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            About
+          </h2>
+          <div className="mt-2 divide-y divide-line rounded-2xl border border-line bg-surface-2">
+            <Link
+              to="/privacy"
+              className="flex items-center justify-between gap-3 px-4 py-3"
+            >
+              <div className="min-w-0">
+                <p className="font-medium text-sm">Privacy policy</p>
+                <p className="text-xs text-muted-foreground">
+                  What Burst stores and where
+                </p>
+              </div>
+              <ChevronRight
+                className="size-4 shrink-0 text-muted-foreground"
+                aria-hidden
+              />
+            </Link>
+            <Link
+              to="/terms"
+              className="flex items-center justify-between gap-3 px-4 py-3"
+            >
+              <div className="min-w-0">
+                <p className="font-medium text-sm">Terms of Service</p>
+                <p className="text-xs text-muted-foreground">
+                  The rules for using Burst
+                </p>
+              </div>
+              <ChevronRight
+                className="size-4 shrink-0 text-muted-foreground"
+                aria-hidden
+              />
+            </Link>
           </div>
         </section>
       </div>

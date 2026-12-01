@@ -19,7 +19,7 @@ export function useAuthListener(): void {
       status === "unavailable" ||
       status === "error"
     ) {
-      stopSync();
+      void stopSync();
     }
   }, [status, uid]);
 }

@@ -40,7 +40,7 @@ and never required; signed-out users keep the full app.
 | Forms | React Hook Form 7 + `@hookform/resolvers/zod` |
 | Drag & drop | `@dnd-kit/core` + `@dnd-kit/sortable` |
 | Charts | Recharts 3 (lazy-loaded, History/Profile only) |
-| Cloud (optional) | Firebase 12 — Auth (Google redirect) + Firestore (persistent cache) |
+| Cloud (optional) | Firebase 13 - Auth (Google popup) + Firestore (persistent cache) |
 | Effects | `canvas-confetti`, Web Audio API, Vibration API, Screen Wake Lock |
 | PWA | `vite-plugin-pwa` (Workbox), `virtual:pwa-register/react` |
 | Unit tests | Vitest 5, **node environment** (no DOM) |
@@ -167,6 +167,8 @@ static hosting simple and deep links working without server rewrites.
 | `/profile` | tabs | `ProfilePage` | identity, training snapshot, body, training tabs |
 | `/history` | tabs | — | `beforeLoad` redirects to `/profile` (legacy links) |
 | `/settings` | tabs | `SettingsPage` | install, theme, sound, vibration, data |
+| `/privacy` | tabs | `PrivacyPage` | privacy policy, back link to settings |
+| `/terms` | tabs | `TermsPage` | terms of service, back link to settings |
 | `/workout/new` | tabs | `EditorPage` | new workout |
 | `/workout/$id` | tabs | `EditorPage` | edit; unknown id redirects home |
 | `/run/$id` | root | `RunPage` | fullscreen, **no nav**, blocks exit |
@@ -176,7 +178,8 @@ static hosting simple and deep links working without server rewrites.
 route, so the timer takes over the whole screen without the tab bar.
 
 `AppNav` is Profile / Workouts / Settings in that order (the `order-1/2/3` classes match the
-array order). Profile shows the signed-in Google avatar when available. History no longer
+array order). The nav always shows the tab icons, even when signed in; the Google avatar is
+only shown on the Profile page. History no longer
 has its own tab: the snapshot, charts and grouped session list live inside Profile, with
 charts and sessions separated into the Training Overview/Sessions tabs.
 
@@ -451,19 +454,31 @@ the SDK. `isFirebaseConfigured` is false when any required value is empty or sta
 with `persistentLocalCache` + `persistentMultipleTabManager`; a second initialization (HMR)
 falls back to `getFirestore`.
 
-**Auth.** Google is the only provider and uses `signInWithRedirect`, not a popup (mobile
-browsers block popups). `initAuth()` runs once from `useAuthListener` at the root route:
-it subscribes to `onAuthStateChanged`, maps the Firebase user into `AuthUserSchema`, and
-mirrors the display name/email/avatar into the profile store via `applyAuthUser`. The
-redirect result is consumed once with `getRedirectResult` to show the "Signed in as …" toast.
+**Auth.** Google is the only provider and uses `signInWithPopup` (not redirect, which
+needs cross-origin storage that modern browsers block). `initAuth()` runs once from
+`useAuthListener` at the root route: it subscribes to `onAuthStateChanged`, maps the Firebase
+user into `AuthUserSchema`, and mirrors the display name/email/avatar into the profile store
+via `applyAuthUser`. `signInWithGoogle()` guards against duplicate attempts while a popup is
+open, shows the "Signed in as …" toast on success, treats `auth/popup-closed-by-user` as a
+cancellation, and surfaces `auth/popup-blocked` plus other failures as toasts.
 Signing out clears the Firebase session and stops sync; local data is untouched.
+
+**Account deletion.** `features/auth/deleteAccount.ts` powers Profile → Delete account.
+The user must type `delete everything` in `DeleteAccountSection`, which then opens a Google
+popup to refresh the credential (needed for sensitive auth operations). `stopSync()` waits
+for in-flight Firestore writes, `deleteAllUserData()` empties the three subcollections
+before deleting `users/{uid}`, and only then is the Firebase Auth user removed. If deletion
+fails after cloud data was removed, sync restarts so locally held data is restored to
+Firestore. Local device data is deliberately left in place; the Google account itself is
+not affected.
 
 **Profile.** `features/profile/store.ts` (`tabata-profile`) owns `profile` and
 `measurements`. Weight is one entry per local day (`localDateKey`, padded `YYYY-MM-DD`),
 upserted by date and always stored in kg; height is stored in cm. Units only change
 display/input values. The units toggle in the Body header writes to the store immediately
 so the weight module converts with it; an in-progress height input is converted too.
-`ProfilePage` composes: `ProfileHero` (avatar, local/Google state, sync status, sign-in/out),
+`ProfilePage` composes: `ProfileHero` (avatar, local/Google state, sync status, sign-in/out,
+delete account),
 `TrainingSnapshot` (sessions / total time / day streak strip), `BodySection` (units toggle,
 `WeightCard` + `WeightTrend` inline SVG, lazy `WeightDatePicker`, collapsible recent entries,
 and a collapsible `BodyDetailsCard`), and `TrainingSection` (Overview/Sessions shadcn `Tabs`
@@ -503,6 +518,8 @@ then subscribes to both Firestore and the local stores.
 - Sync failures set the `sync` store status to `error`, show one toast per session, and keep
   changes local; they retry on the next sign-in. `writeMergedData` batches at 450 writes and
   strips `undefined` recursively because Firestore rejects it.
+- `stopSync()` is async and awaits writes that were already running, which makes it safe for
+  account deletion (`deleteAllUserData`) to run immediately afterwards.
 
 ### 5.11 Layout shell
 
@@ -593,8 +610,9 @@ then subscribes to both Firestore and the local stores.
     at the UI boundary. Do not persist pounds/inches.
 16. **Firestore rejects `undefined`.** Any new synced field must be optional in the schema and
     pass through `stripUndefined` (or be omitted) before `setDoc`/batch writes.
-17. **Auth uses redirect, not popup.** `signInWithRedirect` is deliberate for mobile; do not
-    switch to `signInWithPopup`.
+17. **Auth uses Google popup, not redirect.** `signInWithPopup` avoids the cross-origin
+    storage requirement that breaks `signInWithRedirect` on modern browsers. Do not switch
+    back without solving the authDomain/proxy/browser-storage constraint.
 18. **Sync writes are debounced and guarded.** `applyingRemote` must wrap every store update
     driven by Firestore, or the app will echo cloud data back and loop.
 19. **`/history` is a redirect, not a page.** Keep it so old links and installed-PWA history

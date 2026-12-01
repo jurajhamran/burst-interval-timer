@@ -8,6 +8,7 @@ import { useAuthStore, signInWithGoogle, signOut } from "@/features/auth/store";
 import { isFirebaseConfigured } from "@/features/auth/firebaseClient";
 import { useSyncStore } from "@/features/sync/store";
 import type { SyncStatus } from "@/features/sync/store";
+import { DeleteAccountSection } from "./DeleteAccountSection";
 
 function initials(name: string | null, email: string | null): string {
   const source = name?.trim() || email?.trim() || "";
@@ -135,6 +136,8 @@ export function ProfileHero() {
         {authError && (
           <p className="text-sm text-destructive">{authError}</p>
         )}
+
+        {signedIn && <DeleteAccountSection />}
 
         {!signedIn && (
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">

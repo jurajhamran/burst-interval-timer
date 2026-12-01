@@ -1,7 +1,5 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import { Dumbbell, Settings, UserRound } from "lucide-react";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { useAuthStore } from "@/features/auth/store";
 
 const items = [
   { to: "/profile", label: "Profile", icon: UserRound, order: "order-1" },
@@ -11,7 +9,6 @@ const items = [
 
 export function AppNav() {
   const location = useLocation();
-  const user = useAuthStore((state) => state.user);
   const path = location.pathname;
 
   const isActive = (to: string) => {
@@ -42,16 +39,7 @@ export function AppNav() {
                     : "bg-transparent text-muted-foreground"
                 }`}
               >
-                {item.to === "/profile" && user?.photoURL ? (
-                  <Avatar size="sm" className="size-6">
-                    <AvatarImage src={user.photoURL} alt="" />
-                    <AvatarFallback>
-                      <UserRound className="size-4" />
-                    </AvatarFallback>
-                  </Avatar>
-                ) : (
-                  <Icon className="size-6" />
-                )}
+                <Icon className="size-6" />
               </span>
               <span className={active ? "text-fg" : "text-muted-foreground"}>
                 {item.label}

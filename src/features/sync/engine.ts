@@ -43,6 +43,21 @@ let historyTimer: ReturnType<typeof setTimeout> | null = null;
 let measurementTimer: ReturnType<typeof setTimeout> | null = null;
 let profileTimer: ReturnType<typeof setTimeout> | null = null;
 
+/**
+ * Firestore writes that are already running. `stopSync` awaits these so account
+ * deletion cannot race a late write into recreated documents.
+ */
+const pendingOperations = new Set<Promise<unknown>>();
+
+function track<T>(operation: Promise<T>): Promise<T> {
+  pendingOperations.add(operation);
+  void operation.then(
+    () => pendingOperations.delete(operation),
+    () => pendingOperations.delete(operation),
+  );
+  return operation;
+}
+
 function localSnapshot(): SyncSnapshot {
   return {
     profile: useProfileStore.getState().profile,
@@ -94,7 +109,7 @@ function queueWorkout(workout: Workout): void {
   pendingWorkouts.set(workout.id, workout);
   workoutTimer = schedule(workoutTimer, () => {
     workoutTimer = null;
-    void flushWorkouts();
+    void track(flushWorkouts());
   });
 }
 
@@ -102,7 +117,7 @@ function queueWorkoutDelete(id: string): void {
   pendingWorkouts.set(id, null);
   workoutTimer = schedule(workoutTimer, () => {
     workoutTimer = null;
-    void flushWorkouts();
+    void track(flushWorkouts());
   });
 }
 
@@ -127,7 +142,7 @@ function queueHistory(entry: HistoryEntry): void {
   pendingHistory.set(entry.id, entry);
   historyTimer = schedule(historyTimer, () => {
     historyTimer = null;
-    void flushHistory();
+    void track(flushHistory());
   });
 }
 
@@ -135,7 +150,7 @@ function queueHistoryDelete(id: string): void {
   pendingHistory.set(id, null);
   historyTimer = schedule(historyTimer, () => {
     historyTimer = null;
-    void flushHistory();
+    void track(flushHistory());
   });
 }
 
@@ -160,7 +175,7 @@ function queueMeasurement(entry: WeightEntry): void {
   pendingMeasurements.set(entry.date, entry);
   measurementTimer = schedule(measurementTimer, () => {
     measurementTimer = null;
-    void flushMeasurements();
+    void track(flushMeasurements());
   });
 }
 
@@ -168,7 +183,7 @@ function queueMeasurementDelete(date: string): void {
   pendingMeasurements.set(date, null);
   measurementTimer = schedule(measurementTimer, () => {
     measurementTimer = null;
-    void flushMeasurements();
+    void track(flushMeasurements());
   });
 }
 
@@ -193,7 +208,7 @@ function queueProfile(profile: UserProfile): void {
   pendingProfile = profile;
   profileTimer = schedule(profileTimer, () => {
     profileTimer = null;
-    void flushProfile();
+    void track(flushProfile());
   });
 }
 
@@ -369,9 +384,9 @@ function cloudHandlers() {
   };
 }
 
-export async function startSync(uid: string): Promise<void> {
+async function runStartSync(uid: string): Promise<void> {
   if (activeUid === uid && activeDb) return;
-  stopSync();
+  stopSyncInternal();
 
   activeUid = uid;
   errorNotified = false;
@@ -414,7 +429,7 @@ export async function startSync(uid: string): Promise<void> {
   }
 }
 
-export function stopSync(): void {
+function stopSyncInternal(): void {
   for (const unsubscribe of stopFns) unsubscribe();
   stopFns = [];
   if (workoutTimer) clearTimeout(workoutTimer);
@@ -433,4 +448,17 @@ export function stopSync(): void {
   activeDb = null;
   applyingRemote = false;
   useSyncStore.getState().setStatus("idle");
+}
+
+/**
+ * Stops sync and waits for Firestore writes that were already in flight, so a
+ * caller can safely delete cloud data afterwards.
+ */
+export async function stopSync(): Promise<void> {
+  stopSyncInternal();
+  await Promise.allSettled([...pendingOperations]);
+}
+
+export function startSync(uid: string): Promise<void> {
+  return track(runStartSync(uid));
 }
