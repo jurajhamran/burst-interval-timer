@@ -16,6 +16,8 @@ import { ProfilePage } from "@/pages/ProfilePage";
 import { EditorPage } from "@/pages/EditorPage";
 import { RunPage } from "@/pages/RunPage";
 import { SettingsPage } from "@/pages/SettingsPage";
+import { PrivacyPage } from "@/pages/PrivacyPage";
+import { TermsPage } from "@/pages/TermsPage";
 import { TabsLayout } from "@/components/layout/TabsLayout";
 
 function RootComponent() {
@@ -63,6 +65,18 @@ const settingsRoute = createRoute({
   component: SettingsPage,
 });
 
+const privacyRoute = createRoute({
+  getParentRoute: () => tabsRoute,
+  path: "/privacy",
+  component: PrivacyPage,
+});
+
+const termsRoute = createRoute({
+  getParentRoute: () => tabsRoute,
+  path: "/terms",
+  component: TermsPage,
+});
+
 const newWorkoutRoute = createRoute({
   getParentRoute: () => tabsRoute,
   path: "/workout/new",
@@ -95,6 +109,8 @@ const routeTree = rootRoute.addChildren([
     historyRoute,
     profileRoute,
     settingsRoute,
+    privacyRoute,
+    termsRoute,
     newWorkoutRoute,
     editWorkoutRoute,
   ]),

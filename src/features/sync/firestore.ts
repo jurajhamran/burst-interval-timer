@@ -89,6 +89,40 @@ export async function fetchCloudData(
   };
 }
 
+/**
+ * Removes every document Burst stores for a user. Firestore does not cascade
+ * deletes, so subcollections are emptied before the parent document. Stop sync
+ * first so no queued write can recreate the data.
+ */
+export async function deleteAllUserData(
+  db: Firestore,
+  uid: string,
+): Promise<void> {
+  const { collection, deleteDoc, doc, getDocs, writeBatch } = await import(
+    "firebase/firestore"
+  );
+
+  for (const name of [WORKOUTS, HISTORY, MEASUREMENTS]) {
+    const snapshot = await getDocs(collection(db, "users", uid, name));
+    let batch = writeBatch(db);
+    let pending = 0;
+
+    for (const item of snapshot.docs) {
+      batch.delete(item.ref);
+      pending += 1;
+      if (pending >= 450) {
+        await batch.commit();
+        batch = writeBatch(db);
+        pending = 0;
+      }
+    }
+
+    if (pending > 0) await batch.commit();
+  }
+
+  await deleteDoc(doc(db, "users", uid));
+}
+
 export async function writeMergedData(
   db: Firestore,
   uid: string,

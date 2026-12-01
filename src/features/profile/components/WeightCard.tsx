@@ -139,6 +139,7 @@ export function WeightCard() {
           <Suspense
             fallback={
               <Button
+                id="weight-date"
                 variant="outline"
                 size="md"
                 className="w-full justify-start gap-2 font-normal"
@@ -182,7 +183,7 @@ export function WeightCard() {
       <Button
         variant="primary"
         size="md"
-        className="w-full"
+        className="w-full sm:w-auto"
         onClick={handleSave}
       >
         Save weight

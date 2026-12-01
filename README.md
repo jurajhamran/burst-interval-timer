@@ -13,6 +13,7 @@
 - Bottom navigation for Profile, Workouts, and Settings.
 - Profile with session stats, charts, history, body details, and daily weight tracking.
 - Optional Google sign-in to back up and sync workouts, history, and measurements across devices. Everything still works without an account.
+- Delete your account in Profile to erase the Firebase sign-in and all synced cloud data; local device data stays.
 - Settings for theme, sound, volume, vibration, and data backup/import.
 - Offline-ready PWA with install prompt support.
 
@@ -54,7 +55,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Specs live in `e2e/`: `home`, `editor`, `timer`, `history`, `profile`, `settings`. Fixtures in `e2e/fixtures`, shared helpers in `e2e/support`.
+Specs live in `e2e/`: `home`, `editor`, `timer`, `history`, `profile`, `settings`, `privacy`. Fixtures in `e2e/fixtures`, shared helpers in `e2e/support`.
 
 ## Project structure
 

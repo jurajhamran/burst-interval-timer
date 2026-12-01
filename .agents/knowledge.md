@@ -167,6 +167,8 @@ static hosting simple and deep links working without server rewrites.
 | `/profile` | tabs | `ProfilePage` | identity, training snapshot, body, training tabs |
 | `/history` | tabs | — | `beforeLoad` redirects to `/profile` (legacy links) |
 | `/settings` | tabs | `SettingsPage` | install, theme, sound, vibration, data |
+| `/privacy` | tabs | `PrivacyPage` | privacy policy, back link to settings |
+| `/terms` | tabs | `TermsPage` | terms of service, back link to settings |
 | `/workout/new` | tabs | `EditorPage` | new workout |
 | `/workout/$id` | tabs | `EditorPage` | edit; unknown id redirects home |
 | `/run/$id` | root | `RunPage` | fullscreen, **no nav**, blocks exit |
@@ -176,7 +178,8 @@ static hosting simple and deep links working without server rewrites.
 route, so the timer takes over the whole screen without the tab bar.
 
 `AppNav` is Profile / Workouts / Settings in that order (the `order-1/2/3` classes match the
-array order). Profile shows the signed-in Google avatar when available. History no longer
+array order). The nav always shows the tab icons, even when signed in; the Google avatar is
+only shown on the Profile page. History no longer
 has its own tab: the snapshot, charts and grouped session list live inside Profile, with
 charts and sessions separated into the Training Overview/Sessions tabs.
 
@@ -460,12 +463,22 @@ open, shows the "Signed in as …" toast on success, treats `auth/popup-closed-b
 cancellation, and surfaces `auth/popup-blocked` plus other failures as toasts.
 Signing out clears the Firebase session and stops sync; local data is untouched.
 
+**Account deletion.** `features/auth/deleteAccount.ts` powers Profile → Delete account.
+The user must type `delete everything` in `DeleteAccountSection`, which then opens a Google
+popup to refresh the credential (needed for sensitive auth operations). `stopSync()` waits
+for in-flight Firestore writes, `deleteAllUserData()` empties the three subcollections
+before deleting `users/{uid}`, and only then is the Firebase Auth user removed. If deletion
+fails after cloud data was removed, sync restarts so locally held data is restored to
+Firestore. Local device data is deliberately left in place; the Google account itself is
+not affected.
+
 **Profile.** `features/profile/store.ts` (`tabata-profile`) owns `profile` and
 `measurements`. Weight is one entry per local day (`localDateKey`, padded `YYYY-MM-DD`),
 upserted by date and always stored in kg; height is stored in cm. Units only change
 display/input values. The units toggle in the Body header writes to the store immediately
 so the weight module converts with it; an in-progress height input is converted too.
-`ProfilePage` composes: `ProfileHero` (avatar, local/Google state, sync status, sign-in/out),
+`ProfilePage` composes: `ProfileHero` (avatar, local/Google state, sync status, sign-in/out,
+delete account),
 `TrainingSnapshot` (sessions / total time / day streak strip), `BodySection` (units toggle,
 `WeightCard` + `WeightTrend` inline SVG, lazy `WeightDatePicker`, collapsible recent entries,
 and a collapsible `BodyDetailsCard`), and `TrainingSection` (Overview/Sessions shadcn `Tabs`
@@ -505,6 +518,8 @@ then subscribes to both Firestore and the local stores.
 - Sync failures set the `sync` store status to `error`, show one toast per session, and keep
   changes local; they retry on the next sign-in. `writeMergedData` batches at 450 writes and
   strips `undefined` recursively because Firestore rejects it.
+- `stopSync()` is async and awaits writes that were already running, which makes it safe for
+  account deletion (`deleteAllUserData`) to run immediately afterwards.
 
 ### 5.11 Layout shell
 
