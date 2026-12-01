@@ -100,7 +100,7 @@ export function BodyDetailsCard() {
 
   return (
     <div className="space-y-4">
-      <div className="grid w-1/2 grid-cols-1 gap-3">
+      <div className="grid w-full grid-cols-1 gap-3 sm:w-1/2">
         <Field data-invalid={!!errors.heightCm}>
           <FieldLabel
             htmlFor={units === "metric" ? "height-cm" : "height-ft"}
