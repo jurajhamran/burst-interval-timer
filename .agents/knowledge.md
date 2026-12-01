@@ -40,7 +40,7 @@ and never required; signed-out users keep the full app.
 | Forms | React Hook Form 7 + `@hookform/resolvers/zod` |
 | Drag & drop | `@dnd-kit/core` + `@dnd-kit/sortable` |
 | Charts | Recharts 3 (lazy-loaded, History/Profile only) |
-| Cloud (optional) | Firebase 12 — Auth (Google redirect) + Firestore (persistent cache) |
+| Cloud (optional) | Firebase 13 - Auth (Google popup) + Firestore (persistent cache) |
 | Effects | `canvas-confetti`, Web Audio API, Vibration API, Screen Wake Lock |
 | PWA | `vite-plugin-pwa` (Workbox), `virtual:pwa-register/react` |
 | Unit tests | Vitest 5, **node environment** (no DOM) |
@@ -451,11 +451,13 @@ the SDK. `isFirebaseConfigured` is false when any required value is empty or sta
 with `persistentLocalCache` + `persistentMultipleTabManager`; a second initialization (HMR)
 falls back to `getFirestore`.
 
-**Auth.** Google is the only provider and uses `signInWithRedirect`, not a popup (mobile
-browsers block popups). `initAuth()` runs once from `useAuthListener` at the root route:
-it subscribes to `onAuthStateChanged`, maps the Firebase user into `AuthUserSchema`, and
-mirrors the display name/email/avatar into the profile store via `applyAuthUser`. The
-redirect result is consumed once with `getRedirectResult` to show the "Signed in as …" toast.
+**Auth.** Google is the only provider and uses `signInWithPopup` (not redirect, which
+needs cross-origin storage that modern browsers block). `initAuth()` runs once from
+`useAuthListener` at the root route: it subscribes to `onAuthStateChanged`, maps the Firebase
+user into `AuthUserSchema`, and mirrors the display name/email/avatar into the profile store
+via `applyAuthUser`. `signInWithGoogle()` guards against duplicate attempts while a popup is
+open, shows the "Signed in as …" toast on success, treats `auth/popup-closed-by-user` as a
+cancellation, and surfaces `auth/popup-blocked` plus other failures as toasts.
 Signing out clears the Firebase session and stops sync; local data is untouched.
 
 **Profile.** `features/profile/store.ts` (`tabata-profile`) owns `profile` and
@@ -593,8 +595,9 @@ then subscribes to both Firestore and the local stores.
     at the UI boundary. Do not persist pounds/inches.
 16. **Firestore rejects `undefined`.** Any new synced field must be optional in the schema and
     pass through `stripUndefined` (or be omitted) before `setDoc`/batch writes.
-17. **Auth uses redirect, not popup.** `signInWithRedirect` is deliberate for mobile; do not
-    switch to `signInWithPopup`.
+17. **Auth uses Google popup, not redirect.** `signInWithPopup` avoids the cross-origin
+    storage requirement that breaks `signInWithRedirect` on modern browsers. Do not switch
+    back without solving the authDomain/proxy/browser-storage constraint.
 18. **Sync writes are debounced and guarded.** `applyingRemote` must wrap every store update
     driven by Firestore, or the app will echo cloud data back and loop.
 19. **`/history` is a redirect, not a page.** Keep it so old links and installed-PWA history
