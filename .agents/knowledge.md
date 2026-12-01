@@ -525,8 +525,11 @@ then subscribes to both Firestore and the local stores.
 
 - `PageContainer`: `mx-auto w-full max-w-md px-5 md:max-w-2xl`. Every tab page uses it.
 - `PageHeader`: page title (h1) plus optional right slot.
-- `TabsLayout`: `h-dvh` flex column, scrollable `main`, `AppNav` pinned at the bottom with
-  safe-area padding and extra padding in standalone mode.
+- `TabsLayout`: flex column sized by `--app-height` (visual viewport height, set by
+  `useVisualViewportHeight`; falls back to `100dvh`), scrollable `main`, `AppNav` pinned at
+  the bottom with safe-area padding and extra padding in standalone mode. This keeps the
+  shell and nav correct when the iOS keyboard opens or closes; do not reintroduce a
+  hard-coded `100vh`/`h-screen` shell height.
 - Fullscreen surfaces (timer, editor) use `fixed inset-0 z-30` and their own header, and
   handle `env(safe-area-inset-*)` manually.
 
