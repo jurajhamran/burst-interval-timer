@@ -174,8 +174,8 @@ static hosting simple and deep links working without server rewrites.
 | `/run/$id` | root | `RunPage` | fullscreen, **no nav**, blocks exit |
 | `*` | root | redirect | `beforeLoad` -> `/` |
 
-`TabsLayout` renders a scrollable `<main>` plus `AppNav`. `RunPage` is a child of the root
-route, so the timer takes over the whole screen without the tab bar.
+`TabsLayout` lets the document scroll and keeps `AppNav` sticky at the bottom. `RunPage` is a
+child of the root route, so the timer takes over the whole screen without the tab bar.
 
 `AppNav` is Profile / Workouts / Settings in that order (the `order-1/2/3` classes match the
 array order). The nav always shows the tab icons, even when signed in; the Google avatar is
@@ -525,11 +525,12 @@ then subscribes to both Firestore and the local stores.
 
 - `PageContainer`: `mx-auto w-full max-w-md px-5 md:max-w-2xl`. Every tab page uses it.
 - `PageHeader`: page title (h1) plus optional right slot.
-- `TabsLayout`: flex column sized by `--app-height` (visual viewport height, set by
-  `useVisualViewportHeight`; falls back to `100dvh`), scrollable `main`, `AppNav` pinned at
-  the bottom with safe-area padding and extra padding in standalone mode. This keeps the
-  shell and nav correct when the iOS keyboard opens or closes; do not reintroduce a
-  hard-coded `100vh`/`h-screen` shell height.
+- `TabsLayout`: `min-h-dvh` flex column; the **document** scrolls, not an inner `<main>`.
+  `AppNav` is `sticky bottom-0` with safe-area padding and extra padding in standalone mode.
+  The router enables `scrollRestoration`, and `html` reserves `--app-nav-height` as
+  `scroll-padding-bottom` so focused inputs are not hidden behind the nav. This is deliberate:
+  iOS standalone keeps a fixed-height shell stuck after the keyboard closes, which is why the
+  old `h-dvh` + inner-scroller layout was removed.
 - Fullscreen surfaces (timer, editor) use `fixed inset-0 z-30` and their own header, and
   handle `env(safe-area-inset-*)` manually.
 

@@ -123,6 +123,7 @@ const hashHistory = createHashHistory();
 export const router = createRouter({
   routeTree,
   history: hashHistory,
+  scrollRestoration: true,
   defaultNotFoundComponent: () => <Navigate to="/" replace />,
 });
 
