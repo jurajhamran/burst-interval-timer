@@ -400,7 +400,9 @@ Chart rendering rules that matter:
 `features/backup/io.ts` handles the browser side: on coarse pointers with `navigator.canShare`
 it uses the share sheet, otherwise an anchor download. Import files are capped at 5 MB.
 `lastBackup.ts` treats a backup older than 14 days as stale and formats "Today / Yesterday /
-N days ago / date".
+N days ago / date". `shouldShowBackupReminder` suppresses the Settings warning for signed-in
+users, since cloud sync already covers workouts and history; the export/import rows stay
+available to everyone.
 
 ### 5.8 PWA and offline
 

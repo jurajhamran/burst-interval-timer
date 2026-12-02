@@ -10,6 +10,22 @@ export function isBackupStale(
   return now - lastBackupAt > BACKUP_REMINDER_DAYS * DAY_MS;
 }
 
+/**
+ * Backup reminders are only for local accounts. Signed-in users already have
+ * their workouts and history in Firestore.
+ */
+export function shouldShowBackupReminder({
+  signedIn,
+  lastBackupAt,
+  now = Date.now(),
+}: {
+  signedIn: boolean;
+  lastBackupAt: number | null;
+  now?: number;
+}): boolean {
+  return !signedIn && isBackupStale(lastBackupAt, now);
+}
+
 export function formatLastBackup(
   lastBackupAt: number | null,
   now: number = Date.now(),
