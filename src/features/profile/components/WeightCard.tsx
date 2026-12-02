@@ -3,6 +3,7 @@ import { CalendarIcon, ChevronDown, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/input";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import { cn } from "@/lib/utils";
 import {
   Collapsible,
   CollapsibleContent,
@@ -14,6 +15,7 @@ import {
   latestMeasurement,
   localDateKey,
   measurementTrend,
+  normalizeWeightInput,
   parseDateKey,
   sortMeasurements,
   weightForInput,
@@ -76,7 +78,14 @@ export function WeightCard() {
   }, [units, weight]);
 
   const handleSave = () => {
-    const value = Number(weight);
+    const normalizedWeight = normalizeWeightInput(weight);
+    const value = Number(normalizedWeight);
+
+    if (normalizedWeight === "" || !Number.isFinite(value)) {
+      setError("Enter a valid weight");
+      return;
+    }
+
     const parsed = WeightEntrySchema.safeParse({
       date,
       weightKg: weightInputToKg(value, units),
@@ -162,14 +171,16 @@ export function WeightCard() {
           </FieldLabel>
           <Input
             id="weight-value"
-            type="number"
+            type="text"
             inputMode="decimal"
-            step="0.1"
+            autoComplete="off"
             placeholder={units === "imperial" ? "165" : "75"}
             value={weight}
             aria-invalid={!!error}
             aria-describedby={error ? "weight-error" : undefined}
-            onChange={(event) => setWeight(event.target.value)}
+            onChange={(event) =>
+              setWeight(normalizeWeightInput(event.target.value))
+            }
           />
         </Field>
       </div>
@@ -201,7 +212,13 @@ export function WeightCard() {
             </span>
           </CollapsibleTrigger>
           <CollapsibleContent>
-            <div className="divide-y divide-line rounded-xl border border-line bg-surface-3/40">
+            <div
+              data-testid="weight-entries"
+              className={cn(
+                "divide-y divide-line rounded-xl border border-line bg-surface-3/40",
+                showAll && "max-h-64 overflow-y-auto",
+              )}
+            >
               {visibleEntries.map((entry) => (
                 <div
                   key={entry.date}

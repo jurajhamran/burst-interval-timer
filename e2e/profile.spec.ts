@@ -1,6 +1,19 @@
 import { test, expect } from "@playwright/test";
-import { historyEntries } from "./fixtures/history";
-import { seedHistory } from "./support/seed";
+import { historyEntries, historyFull } from "./fixtures/history";
+import { seedHistory, seedMeasurements } from "./support/seed";
+
+const day = 86_400_000;
+
+const weightEntries = Array.from({ length: 6 }, (_, index) => {
+  const date = new Date(Date.now() - index * day);
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const dayOfMonth = String(date.getDate()).padStart(2, "0");
+  return {
+    date: `${date.getFullYear()}-${month}-${dayOfMonth}`,
+    weightKg: 75 + index * 0.5,
+    updatedAt: 0,
+  };
+});
 
 async function suppressSignInPrompt(page: import("@playwright/test").Page) {
   await page.addInitScript(() => {
@@ -100,6 +113,92 @@ test.describe("profile", () => {
     await expect(
       page.getByRole("region", { name: "Training volume" }),
     ).toBeVisible();
+  });
+
+  test("keeps the sessions tab at the overview height and scrolls it", async ({
+    page,
+  }) => {
+    await suppressSignInPrompt(page);
+    await seedHistory(page, historyFull);
+    await page.goto("/#/profile");
+
+    const overview = page.getByTestId("training-overview");
+    await expect(overview).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: "Time by workout" }),
+    ).toBeVisible();
+    await expect
+      .poll(async () => (await overview.boundingBox())?.height ?? 0)
+      .toBeGreaterThan(400);
+    await page.waitForTimeout(100);
+
+    const overviewBox = await overview.boundingBox();
+
+    await page.getByRole("tab", { name: "Sessions" }).click();
+    const sessions = page.getByTestId("sessions-scroll");
+    await expect(sessions).toBeVisible();
+
+    const sessionsBox = await sessions.boundingBox();
+    expect(sessionsBox!.height).toBeCloseTo(overviewBox!.height, 0);
+
+    const metrics = await sessions.evaluate((element) => ({
+      overflowY: getComputedStyle(element).overflowY,
+      scrollHeight: element.scrollHeight,
+      clientHeight: element.clientHeight,
+    }));
+    expect(metrics.overflowY).toBe("auto");
+    expect(metrics.scrollHeight).toBeGreaterThan(metrics.clientHeight);
+
+    await sessions.evaluate((element) => {
+      element.scrollTop = 120;
+    });
+    await expect
+      .poll(() => sessions.evaluate((element) => element.scrollTop))
+      .toBeGreaterThan(0);
+  });
+
+  test("saves weight with one decimal place", async ({ page }) => {
+    await suppressSignInPrompt(page);
+    await page.goto("/#/profile");
+
+    await page.getByLabel("Weight (kg)").fill("76,6");
+    await expect(page.getByLabel("Weight (kg)")).toHaveValue("76.6");
+
+    await page.getByRole("button", { name: "Save weight" }).click();
+    await expect(page.getByText("76.6 kg").first()).toBeVisible();
+    await expect(page.getByTestId("weight-entry")).toHaveCount(1);
+  });
+
+  test("scrolls the weight list after showing all entries", async ({
+    page,
+  }) => {
+    await suppressSignInPrompt(page);
+    await seedMeasurements(page, weightEntries);
+    await page.goto("/#/profile");
+
+    const list = page.getByTestId("weight-entries");
+    await expect(list.getByTestId("weight-entry")).toHaveCount(3);
+    expect(
+      await list.evaluate((element) => element.scrollHeight > element.clientHeight),
+    ).toBe(false);
+
+    await page.getByRole("button", { name: "Show all 6" }).click();
+    await expect(list.getByTestId("weight-entry")).toHaveCount(6);
+
+    const metrics = await list.evaluate((element) => ({
+      overflowY: getComputedStyle(element).overflowY,
+      scrollHeight: element.scrollHeight,
+      clientHeight: element.clientHeight,
+    }));
+    expect(metrics.overflowY).toBe("auto");
+    expect(metrics.scrollHeight).toBeGreaterThan(metrics.clientHeight);
+
+    await list.evaluate((element) => {
+      element.scrollTop = 80;
+    });
+    await expect
+      .poll(() => list.evaluate((element) => element.scrollTop))
+      .toBeGreaterThan(0);
   });
 
   test("saves body details and restores them after reload", async ({

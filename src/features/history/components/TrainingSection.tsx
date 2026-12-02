@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useCallback, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ChartColumn, Dumbbell } from "lucide-react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -40,6 +40,20 @@ function TrainingEmpty() {
 }
 
 export function TrainingSection({ entries }: { entries: HistoryEntry[] }) {
+  // The sessions tab mirrors the overview's rendered height so the card does
+  // not grow with every session; the list scrolls inside that space instead.
+  const [overviewHeight, setOverviewHeight] = useState<number | null>(null);
+
+  const measureOverview = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const height = Math.round(entry.contentRect.height);
+      if (height > 0) setOverviewHeight(height);
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <Card>
       <CardHeader className="flex flex-row items-center gap-2.5 border-b border-line p-4">
@@ -75,17 +89,28 @@ export function TrainingSection({ entries }: { entries: HistoryEntry[] }) {
           </TabsList>
 
           <TabsContent value="overview" className="pt-4">
-            {entries.length === 0 ? (
-              <TrainingEmpty />
-            ) : (
-              <Suspense fallback={<ChartsFallback />}>
-                <HistoryCharts entries={entries} />
-              </Suspense>
-            )}
+            <div ref={measureOverview} data-testid="training-overview">
+              {entries.length === 0 ? (
+                <TrainingEmpty />
+              ) : (
+                <Suspense fallback={<ChartsFallback />}>
+                  <HistoryCharts entries={entries} />
+                </Suspense>
+              )}
+            </div>
           </TabsContent>
 
           <TabsContent value="sessions" className="pt-4">
-            <HistoryList />
+            <div
+              data-testid="sessions-scroll"
+              role="region"
+              aria-label="Session history"
+              tabIndex={0}
+              className="overflow-y-auto outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              style={{ height: overviewHeight ?? 512 }}
+            >
+              <HistoryList />
+            </div>
           </TabsContent>
         </Tabs>
       </CardContent>

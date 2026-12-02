@@ -11,6 +11,7 @@ import {
   lbToKg,
   localDateKey,
   measurementTrend,
+  normalizeWeightInput,
   parseDateKey,
   sortMeasurements,
   upsertMeasurement,
@@ -46,6 +47,23 @@ describe("unit conversions", () => {
     expect(formatWeight(lbToKg(165), "imperial")).toBe("165.0 lb");
     expect(formatHeight(180, "metric")).toBe("180 cm");
     expect(formatHeight(180, "imperial")).toBe("5 ft 11 in");
+  });
+});
+
+describe("weight inputs", () => {
+  it("keeps a single decimal place and normalizes commas", () => {
+    expect(normalizeWeightInput("76.6")).toBe("76.6");
+    expect(normalizeWeightInput("76,6")).toBe("76.6");
+    expect(normalizeWeightInput("76.66")).toBe("76.6");
+    expect(normalizeWeightInput("76.")).toBe("76.");
+    expect(normalizeWeightInput(".5")).toBe(".5");
+  });
+
+  it("strips everything that is not part of a weight", () => {
+    expect(normalizeWeightInput("")).toBe("");
+    expect(normalizeWeightInput("abc")).toBe("");
+    expect(normalizeWeightInput(" 76 kg ")).toBe("76");
+    expect(normalizeWeightInput("7.6.6")).toBe("7.6");
   });
 });
 
