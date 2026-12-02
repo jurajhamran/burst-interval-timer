@@ -16,6 +16,14 @@ export function parseDateKey(value: string): Date {
   return new Date(year, month - 1, day);
 }
 
+export function formatMeasurementDate(dateKey: string): string {
+  return new Intl.DateTimeFormat(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(parseDateKey(dateKey));
+}
+
 export function kgToLb(kg: number): number {
   return kg / KG_PER_LB;
 }
@@ -44,6 +52,58 @@ export function formatHeight(cm: number, units: Units): string {
   const feet = Math.floor(totalInches / 12);
   const inches = totalInches % 12;
   return `${feet} ft ${inches} in`;
+}
+
+export type BmiCategory = "underweight" | "healthy" | "overweight" | "obese";
+
+export interface BmiSummary {
+  value: number;
+  category: BmiCategory;
+  label: string;
+}
+
+const BMI_LABELS: Record<BmiCategory, string> = {
+  underweight: "Underweight",
+  healthy: "Healthy",
+  overweight: "Overweight",
+  obese: "Obese",
+};
+
+/** BMI rounded to one decimal, or null when height or weight is missing. */
+export function calculateBmi(
+  weightKg: number | null | undefined,
+  heightCm: number | null | undefined,
+): number | null {
+  if (
+    weightKg == null ||
+    heightCm == null ||
+    !Number.isFinite(weightKg) ||
+    !Number.isFinite(heightCm) ||
+    weightKg <= 0 ||
+    heightCm <= 0
+  ) {
+    return null;
+  }
+
+  const heightM = heightCm / 100;
+  return Math.round((weightKg / (heightM * heightM)) * 10) / 10;
+}
+
+export function bmiCategory(bmi: number): BmiCategory {
+  if (bmi < 18.5) return "underweight";
+  if (bmi < 25) return "healthy";
+  if (bmi < 30) return "overweight";
+  return "obese";
+}
+
+export function getBmiSummary(
+  weightKg: number | null | undefined,
+  heightCm: number | null | undefined,
+): BmiSummary | null {
+  const value = calculateBmi(weightKg, heightCm);
+  if (value === null) return null;
+  const category = bmiCategory(value);
+  return { value, category, label: BMI_LABELS[category] };
 }
 
 /**
@@ -109,6 +169,13 @@ export function heightInputsToCm(
 
 export function sortMeasurements(entries: WeightEntry[]): WeightEntry[] {
   return [...entries].sort((a, b) => b.date.localeCompare(a.date));
+}
+
+export function recentMeasurements(
+  entries: WeightEntry[],
+  limit = 5,
+): WeightEntry[] {
+  return sortMeasurements(entries).slice(0, limit);
 }
 
 export function latestMeasurement(

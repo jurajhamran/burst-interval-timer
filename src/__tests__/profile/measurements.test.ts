@@ -1,8 +1,12 @@
 import { describe, it, expect } from "vitest";
 import {
+  bmiCategory,
+  calculateBmi,
   cmToInches,
   formatHeight,
+  formatMeasurementDate,
   formatWeight,
+  getBmiSummary,
   heightInputsToCm,
   heightToInputs,
   inchesToCm,
@@ -13,6 +17,7 @@ import {
   measurementTrend,
   normalizeWeightInput,
   parseDateKey,
+  recentMeasurements,
   sortMeasurements,
   upsertMeasurement,
   weightForInput,
@@ -83,6 +88,15 @@ describe("date keys", () => {
     expect(date.getMonth()).toBe(2);
     expect(date.getDate()).toBe(9);
   });
+
+  it("formats a measurement date for display", () => {
+    const expected = new Intl.DateTimeFormat(undefined, {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    }).format(new Date(2024, 0, 5));
+    expect(formatMeasurementDate("2024-01-05")).toBe(expected);
+  });
 });
 
 describe("height inputs", () => {
@@ -109,6 +123,39 @@ describe("height inputs", () => {
   });
 });
 
+describe("BMI", () => {
+  it("calculates BMI from kilograms and centimetres", () => {
+    expect(calculateBmi(75, 180)).toBe(23.1);
+    expect(calculateBmi(81, 180)).toBe(25);
+  });
+
+  it("returns null when height or weight is missing", () => {
+    expect(calculateBmi(75, null)).toBeNull();
+    expect(calculateBmi(null, 180)).toBeNull();
+    expect(calculateBmi(75, 0)).toBeNull();
+    expect(calculateBmi(0, 180)).toBeNull();
+    expect(calculateBmi(Number.NaN, 180)).toBeNull();
+  });
+
+  it("classifies BMI at the category boundaries", () => {
+    expect(bmiCategory(18.4)).toBe("underweight");
+    expect(bmiCategory(18.5)).toBe("healthy");
+    expect(bmiCategory(24.9)).toBe("healthy");
+    expect(bmiCategory(25)).toBe("overweight");
+    expect(bmiCategory(29.9)).toBe("overweight");
+    expect(bmiCategory(30)).toBe("obese");
+  });
+
+  it("summarizes the value, category and label", () => {
+    expect(getBmiSummary(75, 180)).toEqual({
+      value: 23.1,
+      category: "healthy",
+      label: "Healthy",
+    });
+    expect(getBmiSummary(75, null)).toBeNull();
+  });
+});
+
 describe("measurement collection helpers", () => {
   const entries = [
     entry("2024-01-02", 76),
@@ -131,6 +178,15 @@ describe("measurement collection helpers", () => {
   it("finds the latest measurement", () => {
     expect(latestMeasurement(entries)?.date).toBe("2024-01-04");
     expect(latestMeasurement([])).toBeUndefined();
+  });
+
+  it("returns the most recent measurements up to a limit", () => {
+    expect(recentMeasurements(entries, 2).map((item) => item.date)).toEqual([
+      "2024-01-04",
+      "2024-01-03",
+    ]);
+    expect(recentMeasurements(entries, 10)).toHaveLength(entries.length);
+    expect(recentMeasurements([])).toEqual([]);
   });
 
   it("replaces an entry for the same day", () => {

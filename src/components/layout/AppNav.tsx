@@ -13,6 +13,9 @@ export function AppNav() {
 
   const isActive = (to: string) => {
     if (to === "/") return path === "/" || path.startsWith("/workout");
+    if (to === "/profile") {
+      return path === "/profile" || path.startsWith("/profile/");
+    }
     return path === to;
   };
 

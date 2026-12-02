@@ -26,9 +26,12 @@ describe("shouldShowSignInPrompt", () => {
     expect(shouldShowSignInPrompt({ ...base, hasData: false })).toBe(false);
   });
 
-  it("never prompts signed-in users or on the profile page", () => {
+  it("never prompts signed-in users or on profile pages", () => {
     expect(shouldShowSignInPrompt({ ...base, signedIn: true })).toBe(false);
     expect(shouldShowSignInPrompt({ ...base, path: "/profile" })).toBe(false);
+    expect(
+      shouldShowSignInPrompt({ ...base, path: "/profile/measurements" }),
+    ).toBe(false);
   });
 
   it("waits a week between prompts", () => {
