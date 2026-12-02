@@ -214,6 +214,7 @@ test.describe("profile", () => {
     await page.getByRole("button", { name: "Save body details" }).click();
 
     await expect(page.getByText("Body details updated")).toBeVisible();
+    await expect(page.getByLabel("Height")).toHaveCount(0);
     const details = page.getByRole("button", { name: /Body details/ });
     await expect(details).toContainText("180 cm · Male · 30 yrs");
 
@@ -302,6 +303,12 @@ test.describe("profile", () => {
     await expect(page.getByText("80.0 kg").first()).toBeVisible();
 
     await page.getByRole("button", { name: /^Delete weight for / }).click();
+    await expect(page.getByText("Delete this weight entry?")).toBeVisible();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByTestId("weight-entry")).toHaveCount(1);
+
+    await page.getByRole("button", { name: /^Delete weight for / }).click();
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
     await expect(page.getByTestId("weight-entry")).toHaveCount(0);
   });
 

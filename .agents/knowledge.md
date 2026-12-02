@@ -486,7 +486,8 @@ delete account),
 `WeightCard` + `WeightTrend` inline SVG, lazy `WeightDatePicker`, collapsible recent entries,
 and a collapsible `BodyDetailsCard`), and `TrainingSection` (Overview/Sessions shadcn `Tabs`
 with lazy `HistoryCharts` and `HistoryList`). Body details default open when empty and
-collapsed to a summary when set. `BodyDetailsCard` uses shadcn `Select` and
+collapsed to a summary when set; a successful save collapses the section. Weight deletion
+uses the same `AlertDialog` confirmation pattern as session deletion. `BodyDetailsCard` uses shadcn `Select` and
 `Field`/`FieldLabel`/`FieldError`. Weight input is text with `inputMode="decimal"`;
 `normalizeWeightInput` accepts a dot or comma and keeps one decimal place. "Show all" caps
 the recent-entries list (`max-h-64`) and scrolls it internally. The Sessions panel copies the

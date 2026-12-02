@@ -5,6 +5,15 @@ import { Input } from "@/components/ui/input";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
@@ -65,6 +74,7 @@ export function WeightCard() {
   const [weight, setWeight] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
+  const [deleteDate, setDeleteDate] = useState<string | null>(null);
   const previousUnits = useRef(units);
 
   useEffect(() => {
@@ -247,7 +257,7 @@ export function WeightCard() {
                       variant="ghost"
                       size="icon-sm"
                       aria-label={`Delete weight for ${entry.date}`}
-                      onClick={() => deleteMeasurement(entry.date)}
+                      onClick={() => setDeleteDate(entry.date)}
                       className="text-muted-foreground hover:text-destructive"
                     >
                       <Trash2 className="size-4" />
@@ -270,6 +280,33 @@ export function WeightCard() {
           </CollapsibleContent>
         </Collapsible>
       ) : null}
+
+      <AlertDialog
+        open={deleteDate !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleteDate(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this weight entry?</AlertDialogTitle>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setDeleteDate(null)}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                if (deleteDate) deleteMeasurement(deleteDate);
+                setDeleteDate(null);
+              }}
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
