@@ -20,12 +20,6 @@
   --prepare: #924b04;
   --overlay: rgb(0 0 0 / 0.6);
   --radius: 0.625rem;
-  --app-nav-height: calc(4rem + env(safe-area-inset-bottom));
-}
-@media (display-mode: standalone) {
-  :root {
-    --app-nav-height: calc(7.5rem + env(safe-area-inset-bottom));
-  }
 }
 .dark {
   color-scheme: dark;
@@ -49,10 +43,8 @@
   html,
   body {
     margin: 0;
+    overflow: hidden;
     overscroll-behavior: none;
-  }
-  html {
-    scroll-padding-bottom: var(--app-nav-height);
   }
   button,
   [role="button"],

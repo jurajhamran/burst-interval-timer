@@ -19,7 +19,7 @@ export function AppNav() {
   return (
     <nav
       aria-label="Main"
-      className="sticky bottom-0 z-20 shrink-0 bg-surface pb-[env(safe-area-inset-bottom)] [@media(display-mode:standalone)]:pb-[calc(env(safe-area-inset-bottom)+2.5rem)] [@media(display-mode:standalone)]:pt-4"
+      className="shrink-0 bg-surface pb-[env(safe-area-inset-bottom)] [@media(display-mode:standalone)]:pb-[calc(env(safe-area-inset-bottom)+2.5rem)] [@media(display-mode:standalone)]:pt-4"
     >
       <div className="mx-auto flex h-16 w-full max-w-md items-center justify-around px-5 md:max-w-2xl">
         {items.map((item) => {
