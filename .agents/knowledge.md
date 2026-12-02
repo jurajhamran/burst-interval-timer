@@ -437,6 +437,9 @@ Tokens live in `src/index.css`: raw values on `:root` / `.dark`, mapped to Tailw
 Dark mode is a `.dark` class on `<html>` (`@custom-variant dark`), applied by
 `features/theme/applyTheme.ts`, which also updates `<meta name="theme-color">`.
 `useThemeSync` (root route) keeps it in sync with the store and `prefers-color-scheme`.
+Scrollbars are themed globally in `index.css`: `--line` thumb with a rounded, inset
+WebKit thumb and `--muted` on hover; Firefox gets the equivalent via
+`scrollbar-width`/`scrollbar-color`. iOS ignores these and keeps its overlay scrollbars.
 
 `index.css` also contains hand-written timer layout CSS (`.timer-layout`, `.timer-stage`,
 `.timer-ring`, `.timer-countdown`, ...). A landscape media query switches the timer to
@@ -483,8 +486,13 @@ delete account),
 `WeightCard` + `WeightTrend` inline SVG, lazy `WeightDatePicker`, collapsible recent entries,
 and a collapsible `BodyDetailsCard`), and `TrainingSection` (Overview/Sessions shadcn `Tabs`
 with lazy `HistoryCharts` and `HistoryList`). Body details default open when empty and
-collapsed to a summary when set. `BodyDetailsCard` uses shadcn `Select` and
-`Field`/`FieldLabel`/`FieldError`.
+collapsed to a summary when set; a successful save collapses the section. Weight deletion
+uses the same `AlertDialog` confirmation pattern as session deletion. `BodyDetailsCard` uses shadcn `Select` and
+`Field`/`FieldLabel`/`FieldError`. Weight input is text with `inputMode="decimal"`;
+`normalizeWeightInput` accepts a dot or comma and keeps one decimal place. "Show all" caps
+the recent-entries list (`max-h-64`) and scrolls it internally. The Sessions panel copies the
+measured Overview height and scrolls internally, so the Training card does not grow with the
+session list.
 
 **Sign-in nudge.** `useSignInPrompt` (mounted in `TabsLayout`) shows a toast only when
 Firebase is configured, the user is signed out, there is local data, the route is not

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { ChevronDown, Ruler, Scale } from "lucide-react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import {
@@ -36,6 +37,7 @@ export function BodySection() {
   const units = profile.units;
   const summary = bodySummary(profile, units);
   const hasDetails = summary.length > 0;
+  const [detailsOpen, setDetailsOpen] = useState(!hasDetails);
 
   return (
     <Card>
@@ -85,7 +87,7 @@ export function BodySection() {
       </CardContent>
 
       <div className="border-t border-line">
-        <Collapsible defaultOpen={!hasDetails}>
+        <Collapsible open={detailsOpen} onOpenChange={setDetailsOpen}>
           <CollapsibleTrigger className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-3/40">
             <span className="flex min-w-0 items-center gap-2">
               <Ruler className="size-4 shrink-0 text-muted-foreground" />
@@ -98,7 +100,7 @@ export function BodySection() {
           </CollapsibleTrigger>
           <CollapsibleContent>
             <div className="px-4 pb-4">
-              <BodyDetailsCard />
+              <BodyDetailsCard onSaved={() => setDetailsOpen(false)} />
             </div>
           </CollapsibleContent>
         </Collapsible>

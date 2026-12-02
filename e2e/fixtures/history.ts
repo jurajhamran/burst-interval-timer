@@ -23,6 +23,19 @@ export const historyEntries: HistoryEntry[] = [
 
 const DAY = 86_400_000;
 
+/** Enough rows to overflow the fixed-height sessions panel. */
+export const historyFull: HistoryEntry[] = Array.from(
+  { length: 12 },
+  (_, index) => ({
+    id: `e2e-full-${index}`,
+    workoutId: index % 2 === 0 ? "seed-core" : "seed-mobility",
+    workoutName: index % 2 === 0 ? "Core Burner" : "Morning Mobility",
+    completedAt: now - index * DAY,
+    durationSeconds: 600 + index * 45,
+    rounds: 3,
+  }),
+);
+
 /** Spread across days so the charts have a shape to draw. */
 export const historySpread: HistoryEntry[] = [
   {

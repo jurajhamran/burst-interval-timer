@@ -46,6 +46,18 @@ export function formatHeight(cm: number, units: Units): string {
   return `${feet} ft ${inches} in`;
 }
 
+/**
+ * Sanitizes a weight input value. Keeps digits and a single decimal
+ * separator (dot or comma, normalized to a dot) with at most one decimal
+ * place, so `76,6` and `76.66` both become usable values.
+ */
+export function normalizeWeightInput(value: string): string {
+  const normalized = value.replace(/,/g, ".").replace(/[^\d.]/g, "");
+  const [whole, ...fraction] = normalized.split(".");
+  if (fraction.length === 0) return whole;
+  return `${whole}.${fraction.join("").slice(0, 1)}`;
+}
+
 /** Value shown in a weight input, in the user's preferred units. */
 export function weightForInput(kg: number, units: Units): number {
   const value = units === "imperial" ? kgToLb(kg) : kg;

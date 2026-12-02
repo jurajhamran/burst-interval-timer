@@ -22,7 +22,11 @@ const GENDER_ITEMS: { value: Gender | null; label: string }[] = [
   { value: "prefer_not_to_say", label: "Prefer not to say" },
 ];
 
-export function BodyDetailsCard() {
+export function BodyDetailsCard({
+  onSaved,
+}: {
+  onSaved?: () => void;
+}) {
   const profile = useProfileStore((state) => state.profile);
   const updateProfile = useProfileStore((state) => state.updateProfile);
 
@@ -95,6 +99,7 @@ export function BodyDetailsCard() {
 
     setErrors({});
     updateProfile(parsed.data);
+    onSaved?.();
     toast.success("Body details updated");
   };
 
