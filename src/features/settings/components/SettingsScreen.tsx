@@ -13,11 +13,15 @@ import { cuePhaseStart } from "@/features/timer/cues";
 import { canVibrate, vibrate } from "@/lib/vibrate";
 import { Download, Upload, AlertTriangle, ChevronRight } from "lucide-react";
 import { exportBackup, readBackupFile } from "@/features/backup/io";
-import { formatLastBackup, isBackupStale } from "@/features/backup/lastBackup";
+import {
+  formatLastBackup,
+  shouldShowBackupReminder,
+} from "@/features/backup/lastBackup";
 import { toast } from "@/features/toast/store";
 import { planImport } from "@/features/backup/backup";
 import { useWorkoutsStore } from "@/features/workouts/store";
 import { useHistoryStore } from "@/features/history/store";
+import { useAuthStore } from "@/features/auth/store";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import type { Workout } from "@/features/workouts/types/types";
 import type { HistoryEntry } from "@/features/history/types/types";
@@ -40,7 +44,12 @@ export function SettingsScreen() {
   const setConfettiEnabled = useSettingsStore((s) => s.setConfettiEnabled);
   const setLastBackupAt = useSettingsStore((s) => s.setLastBackupAt);
 
-  const backupStale = isBackupStale(lastBackupAt);
+  const authStatus = useAuthStore((s) => s.status);
+  const signedIn = authStatus === "signedIn";
+  const authResolved = authStatus !== "initializing";
+  const showBackupReminder =
+    authResolved &&
+    shouldShowBackupReminder({ signedIn, lastBackupAt });
 
   const addWorkouts = useWorkoutsStore((s) => s.addWorkouts);
   const addEntries = useHistoryStore((s) => s.addEntries);
@@ -241,7 +250,7 @@ export function SettingsScreen() {
           <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Data
           </h2>
-          {backupStale && (
+          {showBackupReminder && (
             <div className="mt-2 flex items-start gap-2 rounded-xl bg-work/10 p-3 text-sm text-work">
               <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
               <p>
@@ -256,14 +265,16 @@ export function SettingsScreen() {
                 <p className="font-medium text-sm">Export backup</p>
                 <p
                   className={`text-xs ${
-                    backupStale
+                    showBackupReminder
                       ? "text-work"
                       : "text-muted-foreground"
                   }`}
                 >
-                  {lastBackupAt === null
-                    ? "Never backed up"
-                    : `Last backup: ${formatLastBackup(lastBackupAt)}`}
+                  {signedIn
+                    ? "Save a copy of your synced data"
+                    : lastBackupAt === null
+                      ? "Never backed up"
+                      : `Last backup: ${formatLastBackup(lastBackupAt)}`}
                 </p>
               </div>
               <Button

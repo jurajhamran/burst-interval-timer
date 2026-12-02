@@ -128,7 +128,8 @@ suite. A green `npm run test:run` alone is not enough.
    │  │                       TrainingSnapshot, TrainingSection, HistoryList
    │  ├─ profile/             store, config, measurements, signInPrompt, types,
    │  │                       components/ (ProfileHero, BodySection, BodyDetailsCard,
-   │  │                       WeightCard, WeightTrend), hooks/useSignInPrompt
+   │  │                       BmiIndicator, WeightCard, WeightTrend, MeasurementsScreen),
+   │  │                       hooks/useSignInPrompt
    │  ├─ auth/                firebaseClient (lazy init), store, useAuthListener
    │  ├─ sync/                engine, firestore, merge, diff, store
    │  ├─ settings/            store, types, SettingsScreen
@@ -165,6 +166,7 @@ static hosting simple and deep links working without server rewrites.
 | --- | --- | --- | --- |
 | `/` | tabs | `HomePage` | workout list, preview modal |
 | `/profile` | tabs | `ProfilePage` | identity, training snapshot, body, training tabs |
+| `/profile/measurements` | tabs | `MeasurementsPage` | all weight entries, edit/delete, back link to profile |
 | `/history` | tabs | — | `beforeLoad` redirects to `/profile` (legacy links) |
 | `/settings` | tabs | `SettingsPage` | install, theme, sound, vibration, data |
 | `/privacy` | tabs | `PrivacyPage` | privacy policy, back link to settings |
@@ -400,7 +402,9 @@ Chart rendering rules that matter:
 `features/backup/io.ts` handles the browser side: on coarse pointers with `navigator.canShare`
 it uses the share sheet, otherwise an anchor download. Import files are capped at 5 MB.
 `lastBackup.ts` treats a backup older than 14 days as stale and formats "Today / Yesterday /
-N days ago / date".
+N days ago / date". `shouldShowBackupReminder` suppresses the Settings warning for signed-in
+users, since cloud sync already covers workouts and history; the export/import rows stay
+available to everyone.
 
 ### 5.8 PWA and offline
 
@@ -483,16 +487,26 @@ so the weight module converts with it; an in-progress height input is converted 
 `ProfilePage` composes: `ProfileHero` (avatar, local/Google state, sync status, sign-in/out,
 delete account),
 `TrainingSnapshot` (sessions / total time / day streak strip), `BodySection` (units toggle,
-`WeightCard` + `WeightTrend` inline SVG, lazy `WeightDatePicker`, collapsible recent entries,
+`WeightCard` + `WeightTrend` inline SVG, lazy `WeightDatePicker`, latest-five recent entries,
 and a collapsible `BodyDetailsCard`), and `TrainingSection` (Overview/Sessions shadcn `Tabs`
 with lazy `HistoryCharts` and `HistoryList`). Body details default open when empty and
 collapsed to a summary when set; a successful save collapses the section. Weight deletion
 uses the same `AlertDialog` confirmation pattern as session deletion. `BodyDetailsCard` uses shadcn `Select` and
 `Field`/`FieldLabel`/`FieldError`. Weight input is text with `inputMode="decimal"`;
-`normalizeWeightInput` accepts a dot or comma and keeps one decimal place. "Show all" caps
-the recent-entries list (`max-h-64`) and scrolls it internally. The Sessions panel copies the
-measured Overview height and scrolls internally, so the Training card does not grow with the
-session list.
+`normalizeWeightInput` accepts a dot or comma and keeps one decimal place. The recent-entries
+preview shows the latest five with no row actions; "Show all" opens `/profile/measurements`,
+which lists every entry, scrolls with the page, edits weight inline, and deletes through the
+same `AlertDialog`. Entry dates stay fixed while editing because entries are keyed by day.
+The Sessions panel copies the measured Overview height and scrolls internally, so the
+Training card does not grow with the session list.
+
+`BmiIndicator` is derived, never stored: `getBmiSummary(latestWeightKg, profile.heightCm)`
+returns null unless both values exist, and the card shows the one-decimal value plus a
+colour-coded category (underweight, healthy, overweight, obese). BMI is display-only,
+so it needs no schema or sync change. A persistent tip under the weight form recommends
+weighing at the same time each day, ideally in the morning. The Body card groups latest
+weight and BMI in a summary panel, then separates the trend, log form and recent entries
+with dividers and larger spacing.
 
 **Sign-in nudge.** `useSignInPrompt` (mounted in `TabsLayout`) shows a toast only when
 Firebase is configured, the user is signed out, there is local data, the route is not
@@ -656,7 +670,8 @@ e2e/
 ├─ timer.spec.ts            pause/resume, stop confirmation, finish screen, finish -> history
 ├─ history.spec.ts          delete entry, clear all, charts + range dropdown
 ├─ profile.spec.ts          nav/redirect, local account, stats, training tabs, body details
-│                           collapse, weight, units, calendar date pick, weight edit/delete
+│                           collapse, weight, units, calendar date pick, measurements page
+│                           edit/delete, recent-entry preview
 └─ settings.spec.ts         toggle persistence, backup reminder, export
 ```
 

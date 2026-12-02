@@ -53,7 +53,7 @@ test.describe("timer", () => {
 
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Back" }),
+      page.getByRole("button", { name: "Done" }),
     ).toBeVisible();
   });
 
@@ -62,7 +62,7 @@ test.describe("timer", () => {
     await page.goto("/#/run/e2e-fast");
 
     await page.getByRole("button", { name: "Next" }).click();
-    await page.getByRole("button", { name: "Back" }).click();
+    await page.getByRole("button", { name: "Done" }).click();
 
     await page.getByRole("link", { name: "Profile" }).click();
     await page.getByRole("tab", { name: "Sessions" }).click();

@@ -151,7 +151,7 @@ export function TimerScreen({
             onClick={onExit}
             className="w-full max-w-sm py-4 rounded-full bg-brand text-on-accent font-semibold text-base shadow-lg hover:opacity-90 transition-opacity"
           >
-            Back
+            Done
           </button>
         </div>
       </div>

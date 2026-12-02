@@ -3,6 +3,7 @@ import {
   BACKUP_REMINDER_DAYS,
   formatLastBackup,
   isBackupStale,
+  shouldShowBackupReminder,
 } from "@/features/backup/lastBackup";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -35,5 +36,38 @@ describe("lastBackup", () => {
     const label = formatLastBackup(now - 30 * DAY_MS, now);
     expect(label).not.toBe("Today");
     expect(label).toContain("2026");
+  });
+
+  it("reminds signed-out users when their backup is stale", () => {
+    expect(
+      shouldShowBackupReminder({ signedIn: false, lastBackupAt: null, now }),
+    ).toBe(true);
+    expect(
+      shouldShowBackupReminder({
+        signedIn: false,
+        lastBackupAt: now - (BACKUP_REMINDER_DAYS + 1) * DAY_MS,
+        now,
+      }),
+    ).toBe(true);
+    expect(
+      shouldShowBackupReminder({
+        signedIn: false,
+        lastBackupAt: now - DAY_MS,
+        now,
+      }),
+    ).toBe(false);
+  });
+
+  it("never reminds signed-in users about backups", () => {
+    expect(
+      shouldShowBackupReminder({ signedIn: true, lastBackupAt: null, now }),
+    ).toBe(false);
+    expect(
+      shouldShowBackupReminder({
+        signedIn: true,
+        lastBackupAt: now - 30 * DAY_MS,
+        now,
+      }),
+    ).toBe(false);
   });
 });

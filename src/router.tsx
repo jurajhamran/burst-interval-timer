@@ -13,6 +13,7 @@ import { useAuthListener } from "@/features/auth/useAuthListener";
 import { PWABadge } from "@/pwa/PWABadge";
 import { HomePage } from "@/pages/HomePage";
 import { ProfilePage } from "@/pages/ProfilePage";
+import { MeasurementsPage } from "@/pages/MeasurementsPage";
 import { EditorPage } from "@/pages/EditorPage";
 import { RunPage } from "@/pages/RunPage";
 import { SettingsPage } from "@/pages/SettingsPage";
@@ -57,6 +58,12 @@ const profileRoute = createRoute({
   getParentRoute: () => tabsRoute,
   path: "/profile",
   component: ProfilePage,
+});
+
+const measurementsRoute = createRoute({
+  getParentRoute: () => tabsRoute,
+  path: "/profile/measurements",
+  component: MeasurementsPage,
 });
 
 const settingsRoute = createRoute({
@@ -108,6 +115,7 @@ const routeTree = rootRoute.addChildren([
     indexRoute,
     historyRoute,
     profileRoute,
+    measurementsRoute,
     settingsRoute,
     privacyRoute,
     termsRoute,

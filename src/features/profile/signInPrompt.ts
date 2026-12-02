@@ -16,7 +16,13 @@ export function shouldShowSignInPrompt({
   hasData: boolean;
   path: string;
 }): boolean {
-  if (!configured || signedIn || !hasData || path === "/profile") {
+  if (
+    !configured ||
+    signedIn ||
+    !hasData ||
+    path === "/profile" ||
+    path.startsWith("/profile/")
+  ) {
     return false;
   }
   if (lastPromptAt === null) return true;

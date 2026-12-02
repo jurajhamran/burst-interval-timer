@@ -166,39 +166,61 @@ test.describe("profile", () => {
 
     await page.getByRole("button", { name: "Save weight" }).click();
     await expect(page.getByText("76.6 kg").first()).toBeVisible();
-    await expect(page.getByTestId("weight-entry")).toHaveCount(1);
+    await expect(page.getByTestId("recent-weight-entry")).toHaveCount(1);
   });
 
-  test("scrolls the weight list after showing all entries", async ({
+  test("shows BMI only when height and weight are available", async ({
+    page,
+  }) => {
+    await suppressSignInPrompt(page);
+    await page.goto("/#/profile");
+
+    await expect(
+      page.getByText(/weigh yourself at the same time each day/i),
+    ).toBeVisible();
+
+    await page.getByLabel("Weight (kg)").fill("75");
+    await page.getByRole("button", { name: "Save weight" }).click();
+    await expect(page.getByTestId("bmi-indicator")).toHaveCount(0);
+
+    await page.getByLabel("Height").fill("180");
+    await page.getByRole("button", { name: "Save body details" }).click();
+
+    const bmi = page.getByTestId("bmi-indicator");
+    await expect(bmi).toBeVisible();
+    await expect(bmi).toContainText("23.1");
+    await expect(bmi).toContainText("Healthy");
+  });
+
+  test("shows five recent entries and opens all measurements", async ({
     page,
   }) => {
     await suppressSignInPrompt(page);
     await seedMeasurements(page, weightEntries);
     await page.goto("/#/profile");
 
-    const list = page.getByTestId("weight-entries");
-    await expect(list.getByTestId("weight-entry")).toHaveCount(3);
-    expect(
-      await list.evaluate((element) => element.scrollHeight > element.clientHeight),
-    ).toBe(false);
+    await expect(
+      page.getByRole("heading", { name: "Weight trend" }),
+    ).toBeVisible();
+    await expect(page.getByText("6 entries", { exact: true })).toBeVisible();
 
-    await page.getByRole("button", { name: "Show all 6" }).click();
-    await expect(list.getByTestId("weight-entry")).toHaveCount(6);
+    await expect(page.getByTestId("recent-weight-entry")).toHaveCount(5);
+    await expect(
+      page.getByRole("button", { name: /^Edit weight for / }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: /^Delete weight for / }),
+    ).toHaveCount(0);
 
-    const metrics = await list.evaluate((element) => ({
-      overflowY: getComputedStyle(element).overflowY,
-      scrollHeight: element.scrollHeight,
-      clientHeight: element.clientHeight,
-    }));
-    expect(metrics.overflowY).toBe("auto");
-    expect(metrics.scrollHeight).toBeGreaterThan(metrics.clientHeight);
-
-    await list.evaluate((element) => {
-      element.scrollTop = 80;
-    });
-    await expect
-      .poll(() => list.evaluate((element) => element.scrollTop))
-      .toBeGreaterThan(0);
+    await page.getByRole("link", { name: "Show all" }).click();
+    await expect(page).toHaveURL(/#\/profile\/measurements/);
+    await expect(
+      page.getByRole("heading", { name: "Measurements" }),
+    ).toBeVisible();
+    await expect(page.getByTestId("weight-entry")).toHaveCount(6);
+    await expect(
+      page.getByRole("link", { name: "Profile", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
   });
 
   test("saves body details and restores them after reload", async ({
@@ -250,17 +272,17 @@ test.describe("profile", () => {
     await page.getByRole("button", { name: "Save weight" }).click();
 
     await expect(page.getByText("Weight saved")).toBeVisible();
-    await expect(page.getByTestId("weight-entry")).toHaveCount(1);
+    await expect(page.getByTestId("recent-weight-entry")).toHaveCount(1);
     await expect(page.getByText("75.5 kg").first()).toBeVisible();
 
     await page.getByLabel("Weight (kg)").fill("76");
     await page.getByRole("button", { name: "Save weight" }).click();
 
-    await expect(page.getByTestId("weight-entry")).toHaveCount(1);
+    await expect(page.getByTestId("recent-weight-entry")).toHaveCount(1);
     await expect(page.getByText("76.0 kg").first()).toBeVisible();
 
     await page.reload();
-    await expect(page.getByTestId("weight-entry")).toHaveCount(1);
+    await expect(page.getByTestId("recent-weight-entry")).toHaveCount(1);
     await expect(page.getByText("76.0 kg").first()).toBeVisible();
   });
 
@@ -277,7 +299,7 @@ test.describe("profile", () => {
     await page.getByLabel("Weight (kg)").fill("74");
     await page.getByRole("button", { name: "Save weight" }).click();
 
-    await expect(page.getByTestId("weight-entry")).toHaveCount(1);
+    await expect(page.getByTestId("recent-weight-entry")).toHaveCount(1);
     const expected = await page.evaluate(() =>
       new Intl.DateTimeFormat(undefined, {
         month: "short",
@@ -288,19 +310,27 @@ test.describe("profile", () => {
     await expect(page.getByLabel("Date")).toHaveText(expected);
   });
 
-  test("edits and deletes a weight entry from the list", async ({ page }) => {
+  test("edits and deletes a weight entry from measurements", async ({
+    page,
+  }) => {
     await suppressSignInPrompt(page);
     await page.goto("/#/profile");
 
     await page.getByLabel("Weight (kg)").fill("75");
     await page.getByRole("button", { name: "Save weight" }).click();
+    await page.getByRole("link", { name: "Show all" }).click();
 
+    await expect(page.getByTestId("weight-entry")).toHaveCount(1);
     await page.getByRole("button", { name: /^Edit weight for / }).click();
-    await expect(page.getByLabel("Weight (kg)")).toHaveValue("75");
 
-    await page.getByLabel("Weight (kg)").fill("80");
-    await page.getByRole("button", { name: "Save weight" }).click();
-    await expect(page.getByText("80.0 kg").first()).toBeVisible();
+    const editInput = page.getByLabel(/^Weight for /);
+    await expect(editInput).toHaveValue("75");
+    await expect(editInput).toBeFocused();
+    await editInput.fill("80");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+
+    await expect(page.getByText("Weight updated")).toBeVisible();
+    await expect(page.getByTestId("weight-entry")).toContainText("80.0 kg");
 
     await page.getByRole("button", { name: /^Delete weight for / }).click();
     await expect(page.getByText("Delete this weight entry?")).toBeVisible();
@@ -310,6 +340,25 @@ test.describe("profile", () => {
     await page.getByRole("button", { name: /^Delete weight for / }).click();
     await page.getByRole("button", { name: "Delete", exact: true }).click();
     await expect(page.getByTestId("weight-entry")).toHaveCount(0);
+    await expect(page.getByText("No weight entries yet.")).toBeVisible();
+  });
+
+  test("opens measurements directly and returns to profile", async ({
+    page,
+  }) => {
+    await suppressSignInPrompt(page);
+    await seedMeasurements(page, weightEntries);
+    await page.goto("/#/profile/measurements");
+
+    await expect(
+      page.getByRole("heading", { name: "Measurements" }),
+    ).toBeVisible();
+    await expect(page.getByText("Total: 6")).toBeVisible();
+    await expect(page.getByTestId("weight-entry")).toHaveCount(6);
+
+    await page.getByRole("link", { name: "Back to profile" }).click();
+    await expect(page).toHaveURL(/#\/profile$/);
+    await expect(page.getByRole("heading", { name: "Profile" })).toBeVisible();
   });
 
   test("switches weight display to imperial", async ({ page }) => {

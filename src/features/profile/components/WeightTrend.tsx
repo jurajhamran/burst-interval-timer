@@ -36,7 +36,7 @@ export function WeightTrend({
   const last = entries[entries.length - 1];
 
   return (
-    <figure className="mt-4">
+    <figure className="mt-3">
       <svg
         viewBox={`0 0 ${width} ${height}`}
         role="img"
