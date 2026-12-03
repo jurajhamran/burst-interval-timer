@@ -126,10 +126,10 @@ suite. A green `npm run test:run` alone is not enough.
    │  │                       components/, hooks/
    │  ├─ history/             store, stats, charts, types, components/HistoryCharts,
    │  │                       TrainingSnapshot, TrainingSection, HistoryList
-   │  ├─ profile/             store, config, measurements, signInPrompt, types,
-   │  │                       components/ (ProfileHero, BodySection, BodyDetailsCard,
-   │  │                       BmiIndicator, WeightCard, WeightTrend, MeasurementsScreen),
-   │  │                       hooks/useSignInPrompt
+   │  ├─ profile/             store, config, measurements, signInPrompt, account, types,
+   │  │                       components/ (ProfileHero, ProfileAvatar, AccountDetailsScreen,
+   │  │                       BodySection, BodyDetailsCard, BmiIndicator, WeightCard,
+   │  │                       WeightTrend, MeasurementsScreen), hooks/useSignInPrompt
    │  ├─ auth/                firebaseClient (lazy init), store, useAuthListener
    │  ├─ sync/                engine, firestore, merge, diff, store
    │  ├─ settings/            store, types, SettingsScreen
@@ -167,6 +167,7 @@ static hosting simple and deep links working without server rewrites.
 | `/` | tabs | `HomePage` | workout list, preview modal |
 | `/profile` | tabs | `ProfilePage` | identity, training snapshot, body, training tabs |
 | `/profile/measurements` | tabs | `MeasurementsPage` | all weight entries, edit/delete, back link to profile |
+| `/profile/details` | tabs | `AccountDetailsPage` | account identity, sync status, delete account, back link to profile |
 | `/history` | tabs | — | `beforeLoad` redirects to `/profile` (legacy links) |
 | `/settings` | tabs | `SettingsPage` | install, theme, sound, vibration, data |
 | `/privacy` | tabs | `PrivacyPage` | privacy policy, back link to settings |
@@ -484,8 +485,9 @@ not affected.
 upserted by date and always stored in kg; height is stored in cm. Units only change
 display/input values. The units toggle in the Body header writes to the store immediately
 so the weight module converts with it; an in-progress height input is converted too.
-`ProfilePage` composes: `ProfileHero` (avatar, local/Google state, sync status, sign-in/out,
-delete account),
+`ProfilePage` composes: `ProfileHero` (avatar, name, sign out, and an "Account details"
+link for signed-in users; signed-out users see the local-first explanation and sign-in
+button),
 `TrainingSnapshot` (sessions / total time / day streak strip), `BodySection` (units toggle,
 `WeightCard` + `WeightTrend` inline SVG, lazy `WeightDatePicker`, latest-five recent entries,
 and a collapsible `BodyDetailsCard`), and `TrainingSection` (Overview/Sessions shadcn `Tabs`
@@ -497,6 +499,11 @@ uses the same `AlertDialog` confirmation pattern as session deletion. `BodyDetai
 preview shows the latest five with no row actions; "Show all" opens `/profile/measurements`,
 which lists every entry, scrolls with the page, edits weight inline, and deletes through the
 same `AlertDialog`. Entry dates stay fixed while editing because entries are keyed by day.
+`/profile/details` renders `AccountDetailsScreen`: identity (avatar, name, email), sync
+status and error, and a danger-zone card with `DeleteAccountSection`. The account-type
+badge was removed because Google is the only sign-in provider; sign out stays on the
+profile card. `account.ts` holds `initials` and `accountName`, shared by `ProfileHero` and
+`AccountDetailsScreen` through `ProfileAvatar`.
 The Sessions panel copies the measured Overview height and scrolls internally, so the
 Training card does not grow with the session list.
 
@@ -671,7 +678,7 @@ e2e/
 ├─ history.spec.ts          delete entry, clear all, charts + range dropdown
 ├─ profile.spec.ts          nav/redirect, local account, stats, training tabs, body details
 │                           collapse, weight, units, calendar date pick, measurements page
-│                           edit/delete, recent-entry preview
+│                           edit/delete, recent-entry preview, account-details navigation
 └─ settings.spec.ts         toggle persistence, backup reminder, export
 ```
 

@@ -59,6 +59,33 @@ test.describe("profile", () => {
     await expect(
       page.getByText("Cloud sync isn't configured in this build."),
     ).toBeVisible();
+    await expect(page.getByText("Google", { exact: true })).toHaveCount(0);
+    await expect(
+      page.getByRole("link", { name: "Account details" }),
+    ).toHaveCount(0);
+  });
+
+  test("opens account details directly and returns to profile", async ({
+    page,
+  }) => {
+    await suppressSignInPrompt(page);
+    await page.goto("/#/profile/details");
+
+    await expect(page).toHaveURL(/#\/profile\/details/);
+    await expect(
+      page.getByRole("heading", { name: "Account details" }),
+    ).toBeVisible();
+    await expect(page.getByText("Local account")).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Profile", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
+    await expect(
+      page.getByRole("button", { name: "Delete account" }),
+    ).toHaveCount(0);
+
+    await page.getByRole("link", { name: "Back to profile" }).click();
+    await expect(page).toHaveURL(/#\/profile$/);
+    await expect(page.getByRole("heading", { name: "Profile" })).toBeVisible();
   });
 
   test("shows stats and session history without signing in", async ({

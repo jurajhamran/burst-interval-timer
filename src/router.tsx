@@ -14,6 +14,7 @@ import { PWABadge } from "@/pwa/PWABadge";
 import { HomePage } from "@/pages/HomePage";
 import { ProfilePage } from "@/pages/ProfilePage";
 import { MeasurementsPage } from "@/pages/MeasurementsPage";
+import { AccountDetailsPage } from "@/pages/AccountDetailsPage";
 import { EditorPage } from "@/pages/EditorPage";
 import { RunPage } from "@/pages/RunPage";
 import { SettingsPage } from "@/pages/SettingsPage";
@@ -66,6 +67,12 @@ const measurementsRoute = createRoute({
   component: MeasurementsPage,
 });
 
+const accountDetailsRoute = createRoute({
+  getParentRoute: () => tabsRoute,
+  path: "/profile/details",
+  component: AccountDetailsPage,
+});
+
 const settingsRoute = createRoute({
   getParentRoute: () => tabsRoute,
   path: "/settings",
@@ -116,6 +123,7 @@ const routeTree = rootRoute.addChildren([
     historyRoute,
     profileRoute,
     measurementsRoute,
+    accountDetailsRoute,
     settingsRoute,
     privacyRoute,
     termsRoute,
