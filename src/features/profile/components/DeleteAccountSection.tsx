@@ -51,20 +51,18 @@ export function DeleteAccountSection() {
 
   return (
     <>
-      <div className="flex justify-end border-t border-line pt-3">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-          onClick={() => {
-            setError(null);
-            setOpen(true);
-          }}
-        >
-          <Trash2 className="size-4" aria-hidden />
-          Delete account
-        </Button>
-      </div>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+        onClick={() => {
+          setError(null);
+          setOpen(true);
+        }}
+      >
+        <Trash2 className="size-4" aria-hidden />
+        Delete account
+      </Button>
 
       <AlertDialog
         open={open}
