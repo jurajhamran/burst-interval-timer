@@ -15,6 +15,7 @@ import {
   formatMeasurementDate,
   formatWeight,
   getBmiSummary,
+  isSameYear,
   latestMeasurement,
   localDateKey,
   measurementTrend,
@@ -34,19 +35,24 @@ const WeightDatePicker = lazy(() => import("./WeightDatePicker"));
 
 function WeightDelta({
   deltaKg,
+  latestDate,
   previousDate,
   units,
   goal,
 }: {
   deltaKg: number;
+  latestDate: string;
   previousDate: string;
   units: Units;
   goal: WeightGoal | null | undefined;
 }) {
+  const omitYear = isSameYear(previousDate, latestDate);
+  const previousDateLabel = formatMeasurementDate(previousDate, { omitYear });
+
   if (Math.abs(deltaKg) < WEIGHT_DELTA_EPSILON) {
     return (
       <span data-testid="weight-delta" data-tone="neutral" data-direction="none">
-        No change since {formatMeasurementDate(previousDate)}
+        No change since {previousDateLabel}
       </span>
     );
   }
@@ -73,7 +79,7 @@ function WeightDelta({
       <span className="sr-only">{directionLabel} </span>
       <span>
         {formatWeight(Math.abs(deltaKg), units)} since{" "}
-        {formatMeasurementDate(previousDate)}
+        {previousDateLabel}
       </span>
       {progress && <span className="font-normal">· {progress}</span>}
     </span>
@@ -150,18 +156,18 @@ export function WeightCard() {
                 </p>
                 <p className="mt-1.5 text-xs text-muted-foreground">
                   {formatMeasurementDate(latest.date)}
-                  {deltaKg !== null && previous && (
-                    <>
-                      {" · "}
-                      <WeightDelta
-                        deltaKg={deltaKg}
-                        previousDate={previous.date}
-                        units={units}
-                        goal={goal}
-                      />
-                    </>
-                  )}
                 </p>
+                {deltaKg !== null && previous && (
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    <WeightDelta
+                      deltaKg={deltaKg}
+                      latestDate={latest.date}
+                      previousDate={previous.date}
+                      units={units}
+                      goal={goal}
+                    />
+                  </p>
+                )}
               </>
             ) : (
               <p className="mt-1 text-sm text-muted-foreground">

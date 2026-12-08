@@ -16,11 +16,18 @@ export function parseDateKey(value: string): Date {
   return new Date(year, month - 1, day);
 }
 
-export function formatMeasurementDate(dateKey: string): string {
+export function isSameYear(a: string, b: string): boolean {
+  return a.slice(0, 4) === b.slice(0, 4);
+}
+
+export function formatMeasurementDate(
+  dateKey: string,
+  options: { omitYear?: boolean } = {},
+): string {
   return new Intl.DateTimeFormat(undefined, {
     month: "short",
     day: "numeric",
-    year: "numeric",
+    ...(options.omitYear ? {} : { year: "numeric" }),
   }).format(parseDateKey(dateKey));
 }
 
