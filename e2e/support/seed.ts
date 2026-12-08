@@ -9,9 +9,31 @@ export async function seedMeasurements(
   entries: WeightEntry[],
 ): Promise<void> {
   await page.addInitScript((list) => {
+    const raw = localStorage.getItem("tabata-profile");
+    let state: Record<string, unknown> = {};
+    let version = 1;
+
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as {
+          state?: Record<string, unknown>;
+          version?: number;
+        } | null;
+        if (parsed) {
+          state = parsed.state ?? {};
+          version = parsed.version ?? 1;
+        }
+      } catch {
+        // Ignore a corrupt seed and start from a clean state.
+      }
+    }
+
     localStorage.setItem(
       "tabata-profile",
-      JSON.stringify({ state: { measurements: list }, version: 1 }),
+      JSON.stringify({
+        state: { ...state, measurements: list },
+        version,
+      }),
     );
   }, entries);
 }

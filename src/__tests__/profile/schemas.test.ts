@@ -63,6 +63,16 @@ describe("UserProfileSchema", () => {
     const parsed = UserProfileSchema.parse({});
     expect(parsed.units).toBe("metric");
     expect(parsed.updatedAt).toBe(0);
+    expect(parsed.goal).toBeUndefined();
+  });
+
+  it("accepts a weight goal or no goal", () => {
+    for (const goal of ["cut", "maintain", "bulk", null] as const) {
+      expect(UserProfileSchema.safeParse({ goal }).success).toBe(true);
+    }
+    expect(UserProfileSchema.safeParse({ goal: "fatloss" }).success).toBe(
+      false,
+    );
   });
 
   it("accepts optional body details", () => {
@@ -125,6 +135,7 @@ describe("BodyDetailsSchema", () => {
 describe("user schemas", () => {
   it("provides a default profile", () => {
     expect(DEFAULT_PROFILE.units).toBe("metric");
+    expect(DEFAULT_PROFILE.goal).toBeNull();
     expect(DEFAULT_PROFILE.updatedAt).toBe(0);
   });
 

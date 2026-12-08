@@ -30,7 +30,7 @@ export function BodyDetailsCard({
   const profile = useProfileStore((state) => state.profile);
   const updateProfile = useProfileStore((state) => state.updateProfile);
 
-  // Units are a global preference owned by the Body section header. The form
+  // Units are a global preference owned by Settings → Measurements. The form
   // converts any in-progress height input when the unit changes, and otherwise
   // follows the saved profile without resetting unsaved edits.
   const units = profile.units;

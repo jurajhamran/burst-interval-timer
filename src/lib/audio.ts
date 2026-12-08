@@ -2,6 +2,9 @@ import { useSettingsStore } from "@/features/settings/store";
 
 let audioCtx: AudioContext | null = null;
 
+/** Brief hold at full level before the fade, for a slightly louder cue. */
+const HOLD_SECONDS = 0.008;
+
 function getAudioContext(): AudioContext | null {
   if (typeof window === "undefined") return null;
   if (!audioCtx) {
@@ -24,7 +27,7 @@ export function unlockAudio() {
 export function beep(freq = 880, ms = 120) {
   try {
     const { soundEnabled, volume } = useSettingsStore.getState();
-    if (!soundEnabled) return;
+    if (!soundEnabled || volume <= 0) return;
 
     const ctx = getAudioContext();
     if (!ctx) return;
@@ -32,20 +35,28 @@ export function beep(freq = 880, ms = 120) {
       ctx.resume().catch(() => {});
     }
 
+    const start = ctx.currentTime;
+    const duration = ms / 1000;
+    const peak = Math.min(1, volume);
+
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
 
     osc.type = "sine";
     osc.frequency.value = freq;
 
-    gain.gain.setValueAtTime(volume, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + ms / 1000);
+    gain.gain.setValueAtTime(peak, start);
+    gain.gain.setValueAtTime(
+      peak,
+      start + Math.min(HOLD_SECONDS, duration * 0.5),
+    );
+    gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
 
     osc.connect(gain);
     gain.connect(ctx.destination);
 
-    osc.start();
-    osc.stop(ctx.currentTime + ms / 1000);
+    osc.start(start);
+    osc.stop(start + duration);
   } catch {
     // ignore audio errors
   }

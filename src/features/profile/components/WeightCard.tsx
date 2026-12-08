@@ -1,10 +1,16 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { CalendarIcon } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarIcon } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/input";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import { cn } from "@/lib/utils";
 import { useProfileStore } from "../store";
+import {
+  WEIGHT_DELTA_EPSILON,
+  weightDeltaProgressLabel,
+  weightDeltaTone,
+} from "../goal";
 import {
   formatMeasurementDate,
   formatWeight,
@@ -19,23 +25,59 @@ import {
   weightInputToKg,
 } from "../measurements";
 import { WeightEntrySchema } from "../types/types";
-import type { Units } from "../types/types";
+import type { Units, WeightGoal } from "../types/types";
 import { toast } from "@/features/toast/store";
 import { WeightTrend } from "./WeightTrend";
 import { BmiIndicator } from "./BmiIndicator";
 
 const WeightDatePicker = lazy(() => import("./WeightDatePicker"));
 
-function formatWeightDelta(
-  deltaKg: number,
-  previousDate: string,
-  units: Units,
-): string {
-  if (Math.abs(deltaKg) < 0.05) {
-    return `No change since ${formatMeasurementDate(previousDate)}`;
+function WeightDelta({
+  deltaKg,
+  previousDate,
+  units,
+  goal,
+}: {
+  deltaKg: number;
+  previousDate: string;
+  units: Units;
+  goal: WeightGoal | null | undefined;
+}) {
+  if (Math.abs(deltaKg) < WEIGHT_DELTA_EPSILON) {
+    return (
+      <span data-testid="weight-delta" data-tone="neutral" data-direction="none">
+        No change since {formatMeasurementDate(previousDate)}
+      </span>
+    );
   }
-  const arrow = deltaKg < 0 ? "↓" : "↑";
-  return `${arrow} ${formatWeight(Math.abs(deltaKg), units)} since ${formatMeasurementDate(previousDate)}`;
+
+  const direction = deltaKg < 0 ? "down" : "up";
+  const tone = weightDeltaTone(goal, deltaKg);
+  const progress = weightDeltaProgressLabel(tone);
+  const Arrow = direction === "down" ? ArrowDown : ArrowUp;
+  const directionLabel = direction === "down" ? "Down" : "Up";
+
+  return (
+    <span
+      data-testid="weight-delta"
+      data-tone={tone}
+      data-direction={direction}
+      className={cn(
+        "inline-flex flex-wrap items-center gap-x-1 font-medium",
+        tone === "positive" && "text-rest",
+        tone === "negative" && "text-work",
+        tone === "neutral" && "text-muted-foreground",
+      )}
+    >
+      <Arrow className="size-3.5 shrink-0" aria-hidden />
+      <span className="sr-only">{directionLabel} </span>
+      <span>
+        {formatWeight(Math.abs(deltaKg), units)} since{" "}
+        {formatMeasurementDate(previousDate)}
+      </span>
+      {progress && <span className="font-normal">· {progress}</span>}
+    </span>
+  );
 }
 
 export function WeightCard() {
@@ -44,6 +86,7 @@ export function WeightCard() {
   const addMeasurement = useProfileStore((state) => state.addMeasurement);
 
   const units = profile.units;
+  const goal = profile.goal ?? null;
   const sorted = sortMeasurements(measurements);
   const latest = latestMeasurement(measurements);
   const previous = sorted[1];
@@ -108,7 +151,15 @@ export function WeightCard() {
                 <p className="mt-1.5 text-xs text-muted-foreground">
                   {formatMeasurementDate(latest.date)}
                   {deltaKg !== null && previous && (
-                    <> · {formatWeightDelta(deltaKg, previous.date, units)}</>
+                    <>
+                      {" · "}
+                      <WeightDelta
+                        deltaKg={deltaKg}
+                        previousDate={previous.date}
+                        units={units}
+                        goal={goal}
+                      />
+                    </>
                   )}
                 </p>
               </>

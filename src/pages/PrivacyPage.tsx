@@ -8,7 +8,7 @@ const REPOSITORY_URL = "https://github.com/jurajhamran/burst-interval-timer";
 
 export function PrivacyPage() {
   return (
-    <LegalPage title="Privacy" updated="December 1, 2026">
+    <LegalPage title="Privacy" updated="December 8, 2026">
       <Section title="The short version">
         <p>
           <strong className="font-medium text-fg">Burst is local-first.</strong>{" "}
@@ -31,8 +31,8 @@ export function PrivacyPage() {
             rounds.
           </li>
           <li>
-            Profile details you enter, such as display name, height, gender, age
-            and preferred units.
+            Profile details you enter, such as display name, height, gender, age,
+            fitness goal and preferred units.
           </li>
           <li>Daily weight entries.</li>
           <li>
