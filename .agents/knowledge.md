@@ -322,6 +322,11 @@ change. Audio needs a user gesture: `unlockAudio()` is called from the Start but
 settings "Test" button. `beep()` and `vibrate()` read the settings store imperatively and
 respect the sound/vibration toggles.
 
+Cues are a soft sine tone with a short 8 ms hold at full level before the exponential fade;
+that brief sustain is the only loudness boost over the original fade (`src/lib/audio.ts`).
+The slider still cannot exceed the device's media volume, and a zero volume skips playback
+entirely.
+
 ### 5.5 Finishing a workout
 
 `RunPage` logs history exactly once:
