@@ -12,6 +12,9 @@ export type Gender = z.infer<typeof GenderSchema>;
 export const UnitsSchema = z.enum(["metric", "imperial"]);
 export type Units = z.infer<typeof UnitsSchema>;
 
+export const WeightGoalSchema = z.enum(["cut", "maintain", "bulk"]);
+export type WeightGoal = z.infer<typeof WeightGoalSchema>;
+
 const dateKeySchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date in YYYY-MM-DD format")
@@ -92,6 +95,7 @@ export const UserProfileSchema = z.object({
     })
     .nullable()
     .optional(),
+  goal: WeightGoalSchema.nullable().optional(),
   units: UnitsSchema.default(DEFAULT_UNITS),
   updatedAt: z.number().int().nonnegative().default(0),
 });
@@ -126,6 +130,7 @@ export const UserSchema = z.object({
 export type User = z.infer<typeof UserSchema>;
 
 export const DEFAULT_PROFILE: UserProfile = UserProfileSchema.parse({
+  goal: null,
   units: DEFAULT_UNITS,
   updatedAt: 0,
 });

@@ -163,6 +163,31 @@ describe("mergeProfile", () => {
     expect(merged.displayName).toBe("Local");
     expect(merged.updatedAt).toBe(30);
   });
+
+  it("keeps the goal from the newer profile", () => {
+    const merged = mergeProfile(
+      profile({ goal: "cut", updatedAt: 10 }),
+      profile({ goal: "bulk", updatedAt: 20 }),
+    );
+    expect(merged.goal).toBe("bulk");
+  });
+
+  it("falls back to the older goal when the newer profile has none", () => {
+    const merged = mergeProfile(
+      profile({ goal: "cut", updatedAt: 10 }),
+      profile({ updatedAt: 20 }),
+    );
+    expect(merged.goal).toBe("cut");
+    expect(merged.updatedAt).toBe(20);
+  });
+
+  it("honours an explicit clear from the newer profile", () => {
+    const merged = mergeProfile(
+      profile({ goal: "cut", updatedAt: 10 }),
+      profile({ goal: null, updatedAt: 20 }),
+    );
+    expect(merged.goal).toBeNull();
+  });
 });
 
 describe("mergeSnapshot", () => {

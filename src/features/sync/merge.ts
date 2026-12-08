@@ -31,6 +31,7 @@ function newerProfile(local: UserProfile, remote: UserProfile): UserProfile {
     heightCm: pick(newer.heightCm, older.heightCm),
     gender: pick(newer.gender, older.gender),
     age: pick(newer.age, older.age),
+    goal: pick(newer.goal, older.goal),
     units: newer.units ?? older.units,
     updatedAt: Math.max(localAt, remoteAt),
   };

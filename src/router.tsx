@@ -16,6 +16,7 @@ import { ProfilePage } from "@/pages/ProfilePage";
 import { MeasurementsPage } from "@/pages/MeasurementsPage";
 import { AccountDetailsPage } from "@/pages/AccountDetailsPage";
 import { EditorPage } from "@/pages/EditorPage";
+import { ImportWorkoutPage } from "@/pages/ImportWorkoutPage";
 import { RunPage } from "@/pages/RunPage";
 import { SettingsPage } from "@/pages/SettingsPage";
 import { PrivacyPage } from "@/pages/PrivacyPage";
@@ -103,6 +104,15 @@ const editWorkoutRoute = createRoute({
   component: EditorPage,
 });
 
+const importWorkoutRoute = createRoute({
+  getParentRoute: () => tabsRoute,
+  path: "/import",
+  validateSearch: (search: Record<string, unknown>) => ({
+    d: typeof search.d === "string" ? search.d : "",
+  }),
+  component: ImportWorkoutPage,
+});
+
 const runRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/run/$id",
@@ -129,6 +139,7 @@ const routeTree = rootRoute.addChildren([
     termsRoute,
     newWorkoutRoute,
     editWorkoutRoute,
+    importWorkoutRoute,
   ]),
   runRoute,
   splatRoute,

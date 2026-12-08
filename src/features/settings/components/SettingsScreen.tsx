@@ -5,6 +5,7 @@ import { PageContainer } from "@/components/layout/PageContainer";
 import { InstallButton } from "@/pwa/InstallButton";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Switch } from "@/components/ui/switch";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Slider } from "@/components/ui/slider";
 import { Button } from "@/components/ui/Button";
 import { useSettingsStore } from "../store";
@@ -22,6 +23,8 @@ import { planImport } from "@/features/backup/backup";
 import { useWorkoutsStore } from "@/features/workouts/store";
 import { useHistoryStore } from "@/features/history/store";
 import { useAuthStore } from "@/features/auth/store";
+import { useProfileStore } from "@/features/profile/store";
+import type { Units } from "@/features/profile/types/types";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import type { Workout } from "@/features/workouts/types/types";
 import type { HistoryEntry } from "@/features/history/types/types";
@@ -43,6 +46,9 @@ export function SettingsScreen() {
   const setVibrationEnabled = useSettingsStore((s) => s.setVibrationEnabled);
   const setConfettiEnabled = useSettingsStore((s) => s.setConfettiEnabled);
   const setLastBackupAt = useSettingsStore((s) => s.setLastBackupAt);
+
+  const units = useProfileStore((s) => s.profile.units);
+  const updateProfile = useProfileStore((s) => s.updateProfile);
 
   const authStatus = useAuthStore((s) => s.status);
   const signedIn = authStatus === "signedIn";
@@ -140,6 +146,48 @@ export function SettingsScreen() {
                 aria-label="Confetti"
                 className="h-7 w-12 data-checked:bg-brand data-unchecked:bg-surface-3"
               />
+            </div>
+          </div>
+        </section>
+
+        <section>
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Measurements
+          </h2>
+          <div className="mt-2 divide-y divide-line rounded-2xl border border-line bg-surface-2">
+            <div className="flex items-center justify-between gap-3 px-4 py-3">
+              <div className="min-w-0">
+                <p className="font-medium text-sm">Units</p>
+                <p className="text-xs text-muted-foreground">
+                  Weight and height display
+                </p>
+              </div>
+              <ToggleGroup
+                value={[units]}
+                onValueChange={(values) => {
+                  const next = values[0];
+                  if (next) updateProfile({ units: next as Units });
+                }}
+                variant="outline"
+                spacing={0}
+                aria-label="Units"
+                className="shrink-0"
+              >
+                <ToggleGroupItem
+                  value="metric"
+                  aria-label="Metric (kg / cm)"
+                  className="h-9 px-2.5 text-xs"
+                >
+                  Metric
+                </ToggleGroupItem>
+                <ToggleGroupItem
+                  value="imperial"
+                  aria-label="Imperial (lb / ft)"
+                  className="h-9 px-2.5 text-xs"
+                >
+                  Imperial
+                </ToggleGroupItem>
+              </ToggleGroup>
             </div>
           </div>
         </section>

@@ -111,7 +111,7 @@ suite. A green `npm run test:run` alone is not enough.
    ├─ router.tsx              all routes, hash history
    ├─ index.css               design tokens, @theme mapping, timer layout CSS
    ├─ schemas.ts              barrel re-exporting all domain schemas
-   ├─ pages/                  thin route components (Home, Profile, Editor, Run, Settings)
+   ├─ pages/                  thin route components (Home, Profile, Editor, Import, Run, Settings)
    ├─ components/
    │  ├─ layout/              PageContainer, PageHeader, TabsLayout, AppNav
    │  └─ ui/                  shadcn primitives + custom (DurationInput, OverflowMenu,
@@ -119,8 +119,9 @@ suite. A green `npm run test:run` alone is not enough.
    │                          alert-dialog, switch, slider, input, label, badge, separator,
    │                          toast, avatar)
    ├─ features/               feature modules, each owns its state + UI
-   │  ├─ workouts/            store, config, types, copyName, WorkoutCard,
-   │  │                       WorkoutPreviewModal
+   │  ├─ workouts/            store, config, types, copyName, share, WorkoutCard,
+   │  │                       WorkoutPreviewModal, ShareWorkoutDialog,
+   │  │                       ImportWorkoutScreen
    │  ├─ editor/              EditorScreen, SortableItemList/Row
    │  ├─ timer/               engine, store, cues, confetti, finishMessages, phaseIcons,
    │  │                       components/, hooks/
@@ -174,6 +175,7 @@ static hosting simple and deep links working without server rewrites.
 | `/terms` | tabs | `TermsPage` | terms of service, back link to settings |
 | `/workout/new` | tabs | `EditorPage` | new workout |
 | `/workout/$id` | tabs | `EditorPage` | edit; unknown id redirects home |
+| `/import` | tabs | `ImportWorkoutPage` | shared-workout link (`?d=<token>`); invalid tokens render an error state |
 | `/run/$id` | root | `RunPage` | fullscreen, **no nav**, blocks exit |
 | `*` | root | redirect | `beforeLoad` -> `/` |
 
@@ -221,6 +223,7 @@ UserProfile {
   heightCm: number | null        // 50..250, stored metric
   gender: "male" | "female" | "other" | "prefer_not_to_say" | null
   age: number | null             // int 13..120
+  goal: "cut" | "maintain" | "bulk" | null // weight-progress lens; null = unset
   units: "metric" | "imperial"   // display preference only; data stays kg/cm
   updatedAt: number              // conflict resolution for cloud sync
 }
@@ -483,14 +486,16 @@ not affected.
 **Profile.** `features/profile/store.ts` (`tabata-profile`) owns `profile` and
 `measurements`. Weight is one entry per local day (`localDateKey`, padded `YYYY-MM-DD`),
 upserted by date and always stored in kg; height is stored in cm. Units only change
-display/input values. The units toggle in the Body header writes to the store immediately
-so the weight module converts with it; an in-progress height input is converted too.
+display/input values. The units toggle in Settings → Measurements writes to the profile
+store immediately so the weight module converts with it; an in-progress height input is
+converted too. Units live on `UserProfile` (synced) and must never be duplicated in
+`tabata-settings`.
 `ProfilePage` composes: `ProfileHero` (avatar, name, sign out, and an "Account details"
 link for signed-in users; signed-out users see the local-first explanation and sign-in
 button),
-`TrainingSnapshot` (sessions / total time / day streak strip), `BodySection` (units toggle,
-`WeightCard` + `WeightTrend` inline SVG, lazy `WeightDatePicker`, latest-five recent entries,
-and a collapsible `BodyDetailsCard`), and `TrainingSection` (Overview/Sessions shadcn `Tabs`
+`TrainingSnapshot` (sessions / total time / day streak strip), `BodySection` (`WeightCard` +
+`WeightTrend` inline SVG, lazy `WeightDatePicker`, latest-five recent entries, and a
+collapsible `BodyDetailsCard`), and `TrainingSection` (Overview/Sessions shadcn `Tabs`
 with lazy `HistoryCharts` and `HistoryList`). Body details default open when empty and
 collapsed to a summary when set; a successful save collapses the section. Weight deletion
 uses the same `AlertDialog` confirmation pattern as session deletion. `BodyDetailsCard` uses shadcn `Select` and
@@ -514,6 +519,14 @@ so it needs no schema or sync change. A persistent tip under the weight form rec
 weighing at the same time each day, ideally in the morning. The Body card groups latest
 weight and BMI in a summary panel, then separates the trend, log form and recent entries
 with dividers and larger spacing.
+
+**Weight goal.** `BodySection` puts a compact goal `Select` in its header (Cutting /
+Maintaining / Bulking). `profile.goal` is a synced, optional `UserProfile` field; the pure
+tone helper is `features/profile/goal.ts`. The latest-weight delta keeps its real arrow
+direction and is green (`text-rest`) when the change moves toward the goal, red (`text-work`)
+when it moves away, and muted when maintaining or no goal is set. "No change" is always
+neutral. The visible "on track / off track" suffix and an `sr-only` direction keep the
+meaning from relying on colour alone.
 
 **Sign-in nudge.** `useSignInPrompt` (mounted in `TabsLayout`) shows a toast only when
 Firebase is configured, the user is signed out, there is local data, the route is not
@@ -558,6 +571,30 @@ then subscribes to both Firestore and the local stores.
   safe-area padding and extra padding in standalone mode.
 - Fullscreen surfaces (timer, editor) use `fixed inset-0 z-30` and their own header, and
   handle `env(safe-area-inset-*)` manually.
+
+### 5.12 Workout sharing
+
+`features/workouts/share.ts` is pure and unit-tested. It turns a workout into a stateless
+link, so sharing needs no backend, account or new dependency.
+
+- Wire payload: `{ v, n, r, p, rr, s, i }`; items are `["w", label, duration]` or
+  `["r", duration]` (rest labels are implicit and always `"Rest"`). Ids and `updatedAt` are
+  deliberately omitted.
+- `JSON -> TextEncoder -> base64url` (strip `=`); the link is `#/import?d=<token>`.
+  Do not switch to `btoa(JSON.stringify(...))` — it throws on emoji/non-Latin1 labels.
+- `encodeWorkout` returns `null` above `SHARE_LIMITS` (200 items / 12k token), and the
+  dialog shows "too large" instead of handing out a link that cannot be imported.
+- `decodeWorkout` rejects malformed/unknown-version/oversized payloads, mints fresh ids with
+  `crypto.randomUUID()`, then validates through `WorkoutSchema.safeParse`. A crafted link can
+  only produce a workout the editor could have produced.
+- `WorkoutCard` has a share icon; `HomePage` owns `ShareWorkoutDialog` (readonly link input,
+  clipboard copy, optional `navigator.share`).
+- `/import` declares `validateSearch` for `d`; a missing/invalid token renders the error
+  state with a back link. Import uses `getCopyName` when the name is taken, skips identical
+  content by comparing canonical tokens, and calls `addWorkout`, which syncs normally.
+- No lifetime/QR/short-link machinery: the link is the whole transport. Long workouts make
+  long URLs, and an installed iOS PWA has separate storage from Safari, so a shared link may
+  add the workout to the browser copy of the app.
 
 ---
 
@@ -646,6 +683,10 @@ then subscribes to both Firestore and the local stores.
     driven by Firestore, or the app will echo cloud data back and loop.
 19. **`/history` is a redirect, not a page.** Keep it so old links and installed-PWA history
     entries keep working.
+20. **Shared workout links are untrusted input.** Decode only through `decodeWorkout`
+    (size caps + `WorkoutSchema`), mint a fresh id locally, and never reuse the sender's
+    `id`/`updatedAt`. The token is also the duplicate fingerprint; changing the payload shape
+    invalidates old links, so bump `SHARE_VERSION` if it ever changes.
 
 ---
 
@@ -669,17 +710,21 @@ then subscribes to both Firestore and the local stores.
 
 ```
 e2e/
-├─ fixtures/workouts.ts     deterministic workouts (fastWorkout for short runs)
+├─ fixtures/workouts.ts     deterministic workouts (fastWorkout for short runs,
+│                           shareableWorkout for link tests)
 ├─ fixtures/history.ts      historyEntries (2 recent) + historySpread (4 across days)
 ├─ support/seed.ts          seedWorkouts / seedHistory via addInitScript
 ├─ home.spec.ts             render, preview, start
 ├─ editor.spec.ts           defaults, fixed rest rows, name limits, create, edit, delete
 ├─ timer.spec.ts            pause/resume, stop confirmation, finish screen, finish -> history
 ├─ history.spec.ts          delete entry, clear all, charts + range dropdown
+├─ import.spec.ts           share link + clipboard, import, duplicate skip, name collision,
+│                           invalid link
 ├─ profile.spec.ts          nav/redirect, local account, stats, training tabs, body details
-│                           collapse, weight, units, calendar date pick, measurements page
-│                           edit/delete, recent-entry preview, account-details navigation
-└─ settings.spec.ts         toggle persistence, backup reminder, export
+│                           collapse, weight, goal-aware delta colors, units, calendar date
+│                           pick, measurements page edit/delete, recent-entry preview,
+│                           account-details navigation
+└─ settings.spec.ts         toggle persistence, units persistence, backup reminder, export
 ```
 
 Rules:
@@ -724,6 +769,9 @@ Rules:
 - There are no deletion tombstones. Deleting a workout/history entry/measurement while signed
   out is local-only; signing in merges the cloud copy back (union merge). Deleting while
   signed in does propagate.
+- Workout sharing is link-only: no QR codes, short links, or paste-a-code entry point. Links
+  grow with workout size, and an installed iOS PWA has separate storage from Safari, so a
+  shared link may import into the browser copy of the app.
 - No dark/light screenshot regression tests; visual checks are manual.
 - `README.md` project structure still lists a non-existent `src/app`.
 

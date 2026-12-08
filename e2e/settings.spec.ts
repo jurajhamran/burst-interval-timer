@@ -16,6 +16,25 @@ test.describe("settings", () => {
     ).toHaveAttribute("aria-checked", "false");
   });
 
+  test("units toggle persists after reload", async ({ page }) => {
+    await page.goto("/#/settings");
+
+    await expect(
+      page.getByRole("button", { name: "Metric (kg / cm)" }),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    const imperial = page.getByRole("button", {
+      name: "Imperial (lb / ft)",
+    });
+    await imperial.click();
+    await expect(imperial).toHaveAttribute("aria-pressed", "true");
+
+    await page.reload();
+    await expect(
+      page.getByRole("button", { name: "Imperial (lb / ft)" }),
+    ).toHaveAttribute("aria-pressed", "true");
+  });
+
   test("shows a backup reminder when never backed up", async ({ page }) => {
     await page.goto("/#/settings");
 

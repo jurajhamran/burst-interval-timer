@@ -196,6 +196,43 @@ test.describe("profile", () => {
     await expect(page.getByTestId("recent-weight-entry")).toHaveCount(1);
   });
 
+  test("colors weight change against the selected goal", async ({ page }) => {
+    await suppressSignInPrompt(page);
+    await seedMeasurements(page, weightEntries);
+    await page.goto("/#/profile");
+
+    const delta = page.getByTestId("weight-delta");
+    await expect(delta).toBeVisible();
+    await expect(delta).toHaveAttribute("data-tone", "neutral");
+    await expect(delta).toHaveAttribute("data-direction", "down");
+
+    const goal = page.getByRole("combobox", { name: "Goal" });
+    await expect(goal).toContainText("Set goal");
+
+    await goal.click();
+    await page.getByRole("option", { name: /^Cutting/ }).click();
+    await expect(delta).toHaveAttribute("data-tone", "positive");
+    await expect(delta).toContainText("on track");
+
+    await goal.click();
+    await page.getByRole("option", { name: /^Bulking/ }).click();
+    await expect(delta).toHaveAttribute("data-tone", "negative");
+    await expect(delta).toContainText("off track");
+
+    await goal.click();
+    await page.getByRole("option", { name: /^Maintaining/ }).click();
+    await expect(delta).toHaveAttribute("data-tone", "neutral");
+
+    await page.reload();
+    await expect(page.getByRole("combobox", { name: "Goal" })).toContainText(
+      "Maintaining",
+    );
+    await expect(page.getByTestId("weight-delta")).toHaveAttribute(
+      "data-tone",
+      "neutral",
+    );
+  });
+
   test("shows BMI only when height and weight are available", async ({
     page,
   }) => {
@@ -394,8 +431,11 @@ test.describe("profile", () => {
 
     await page.getByLabel("Weight (kg)").fill("75");
     await page.getByRole("button", { name: "Save weight" }).click();
+
+    await page.goto("/#/settings");
     await page.getByRole("button", { name: "Imperial (lb / ft)" }).click();
 
+    await page.goto("/#/profile");
     await expect(page.getByLabel("Weight (lb)")).toBeVisible();
     await expect(page.getByText("165.3 lb").first()).toBeVisible();
   });

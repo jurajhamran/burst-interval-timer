@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { WorkoutCard } from "@/features/workouts/components/WorkoutCard";
 import { WorkoutPreviewModal } from "@/features/workouts/components/WorkoutPreviewModal";
+import { ShareWorkoutDialog } from "@/features/workouts/components/ShareWorkoutDialog";
 import { useWorkoutsStore } from "@/features/workouts/store";
 import type { Workout } from "@/features/workouts/types/types";
 import { Plus, Dumbbell } from "lucide-react";
@@ -15,6 +16,7 @@ export function HomePage() {
   useDocumentTitle();
   const workouts = useWorkoutsStore((s) => s.workouts);
   const [previewWorkout, setPreviewWorkout] = useState<Workout | null>(null);
+  const [shareWorkout, setShareWorkout] = useState<Workout | null>(null);
 
   return (
     <PageContainer>
@@ -58,6 +60,7 @@ export function HomePage() {
               onStart={() => navigate({ to: "/run/$id", params: { id: w.id } })}
               onEdit={() => navigate({ to: "/workout/$id", params: { id: w.id } })}
               onPreview={() => setPreviewWorkout(w)}
+              onShare={() => setShareWorkout(w)}
             />
           ))}
         </div>
@@ -72,6 +75,12 @@ export function HomePage() {
           setPreviewWorkout(null);
           if (w) navigate({ to: "/run/$id", params: { id: w.id } });
         }}
+      />
+
+      <ShareWorkoutDialog
+        workout={shareWorkout}
+        open={Boolean(shareWorkout)}
+        onClose={() => setShareWorkout(null)}
       />
     </PageContainer>
   );

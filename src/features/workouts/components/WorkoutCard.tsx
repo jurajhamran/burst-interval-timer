@@ -1,4 +1,4 @@
-import { Play, Eye, Clock, Repeat, Flame, Wind } from "lucide-react";
+import { Play, Eye, Clock, Repeat, Flame, Wind, Share2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { formatDuration } from "@/lib/format";
 import { unlockAudio } from "@/lib/audio";
@@ -10,11 +10,13 @@ export function WorkoutCard({
   onStart,
   onEdit,
   onPreview,
+  onShare,
 }: {
   workout: Workout;
   onStart: () => void;
   onEdit?: () => void;
   onPreview?: () => void;
+  onShare?: () => void;
 }) {
   const total = getTotalSeconds(workout);
   const workCount = workout.items.filter((i) => i.type === "work").length;
@@ -25,7 +27,7 @@ export function WorkoutCard({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (!onEdit) return;
+    if (!onEdit || e.target !== e.currentTarget) return;
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       onEdit();
@@ -106,19 +108,37 @@ export function WorkoutCard({
             {formatDuration(total)}
           </span>
         </div>
-        {onPreview && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={`Preview ${workout.name}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              onPreview?.();
-            }}
-          >
-            <Eye className="size-4" aria-hidden />
-          </Button>
+        {(onPreview || onShare) && (
+          <div className="flex items-center gap-1">
+            {onShare && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`Share ${workout.name}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onShare();
+                }}
+              >
+                <Share2 className="size-4" aria-hidden />
+              </Button>
+            )}
+            {onPreview && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`Preview ${workout.name}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onPreview?.();
+                }}
+              >
+                <Eye className="size-4" aria-hidden />
+              </Button>
+            )}
+          </div>
         )}
       </div>
     </div>

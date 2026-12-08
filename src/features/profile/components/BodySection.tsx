@@ -6,14 +6,11 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import {
-  ToggleGroup,
-  ToggleGroupItem,
-} from "@/components/ui/toggle-group";
 import { formatHeight } from "../measurements";
 import { useProfileStore } from "../store";
 import type { Gender, Units, UserProfile } from "../types/types";
 import { BodyDetailsCard } from "./BodyDetailsCard";
+import { GoalSelect } from "./GoalSelect";
 import { WeightCard } from "./WeightCard";
 
 const GENDER_LABELS: Record<Gender, string> = {
@@ -33,7 +30,6 @@ function bodySummary(profile: UserProfile, units: Units): string {
 
 export function BodySection() {
   const profile = useProfileStore((state) => state.profile);
-  const updateProfile = useProfileStore((state) => state.updateProfile);
   const units = profile.units;
   const summary = bodySummary(profile, units);
   const hasDetails = summary.length > 0;
@@ -41,45 +37,19 @@ export function BodySection() {
 
   return (
     <Card>
-      <CardHeader className="flex flex-row items-center justify-between gap-3 border-b border-line p-4">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand/15 text-fg">
-            <Scale className="size-4" />
-          </span>
-          <div className="min-w-0">
-            <h2 className="font-semibold leading-tight">Body</h2>
-            <p className="text-xs text-muted-foreground">
-              Weight and measurements
-            </p>
-          </div>
+      <CardHeader className="flex flex-row items-center gap-2.5 border-b border-line p-4">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand/15 text-fg">
+          <Scale className="size-4" />
+        </span>
+        <div className="min-w-0">
+          <h2 className="font-semibold leading-tight">Body</h2>
+          <p className="truncate text-xs text-muted-foreground">
+            Weight and measurements
+          </p>
         </div>
-
-        <ToggleGroup
-          value={[units]}
-          onValueChange={(values) => {
-            const next = values[0];
-            if (next) updateProfile({ units: next as Units });
-          }}
-          variant="outline"
-          spacing={0}
-          aria-label="Units"
-          className="shrink-0"
-        >
-          <ToggleGroupItem
-            value="metric"
-            aria-label="Metric (kg / cm)"
-            className="h-9 px-2.5 text-xs"
-          >
-            Metric
-          </ToggleGroupItem>
-          <ToggleGroupItem
-            value="imperial"
-            aria-label="Imperial (lb / ft)"
-            className="h-9 px-2.5 text-xs"
-          >
-            Imperial
-          </ToggleGroupItem>
-        </ToggleGroup>
+        <div className="ml-auto shrink-0">
+          <GoalSelect />
+        </div>
       </CardHeader>
 
       <CardContent>
