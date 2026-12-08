@@ -523,7 +523,9 @@ colour-coded category (underweight, healthy, overweight, obese). BMI is display-
 so it needs no schema or sync change. A persistent tip under the weight form recommends
 weighing at the same time each day, ideally in the morning. The Body card groups latest
 weight and BMI in a summary panel, then separates the trend, log form and recent entries
-with dividers and larger spacing.
+with dividers and larger spacing. The latest-weight date sits on its own line with the delta
+below it, and the delta omits the year when the previous entry is in the same year as the
+latest one.
 
 **Weight goal.** `BodySection` puts a compact goal `Select` in its header (Cutting /
 Maintaining / Bulking). `profile.goal` is a synced, optional `UserProfile` field; the pure

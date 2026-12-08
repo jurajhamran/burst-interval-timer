@@ -10,6 +10,7 @@ import {
   heightInputsToCm,
   heightToInputs,
   inchesToCm,
+  isSameYear,
   kgToLb,
   latestMeasurement,
   lbToKg,
@@ -96,6 +97,21 @@ describe("date keys", () => {
       year: "numeric",
     }).format(new Date(2024, 0, 5));
     expect(formatMeasurementDate("2024-01-05")).toBe(expected);
+  });
+
+  it("omits the year when requested", () => {
+    const expected = new Intl.DateTimeFormat(undefined, {
+      month: "short",
+      day: "numeric",
+    }).format(new Date(2024, 0, 5));
+    expect(formatMeasurementDate("2024-01-05", { omitYear: true })).toBe(
+      expected,
+    );
+  });
+
+  it("compares date keys by year", () => {
+    expect(isSameYear("2024-01-05", "2024-12-31")).toBe(true);
+    expect(isSameYear("2023-12-31", "2024-01-01")).toBe(false);
   });
 });
 
