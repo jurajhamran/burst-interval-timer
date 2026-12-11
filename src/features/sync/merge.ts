@@ -1,4 +1,6 @@
 import type { HistoryEntry } from "@/features/history/types/types";
+import type { LifetimeRecord } from "@/features/lifetime/types/types";
+import { mergeLifetimeRecords } from "@/features/lifetime/stats";
 import type {
   UserProfile,
   WeightEntry,
@@ -11,6 +13,7 @@ export interface SyncSnapshot {
   workouts: Workout[];
   history: HistoryEntry[];
   measurements: WeightEntry[];
+  lifetime: LifetimeRecord[];
 }
 
 function newerProfile(local: UserProfile, remote: UserProfile): UserProfile {
@@ -31,6 +34,7 @@ function newerProfile(local: UserProfile, remote: UserProfile): UserProfile {
     heightCm: pick(newer.heightCm, older.heightCm),
     gender: pick(newer.gender, older.gender),
     dateOfBirth: pick(newer.dateOfBirth, older.dateOfBirth),
+    targetWeightKg: pick(newer.targetWeightKg, older.targetWeightKg),
     goal: pick(newer.goal, older.goal),
     units: newer.units ?? older.units,
     updatedAt: Math.max(localAt, remoteAt),
@@ -118,5 +122,6 @@ export function mergeSnapshot(
     workouts: mergeWorkouts(local.workouts, remote.workouts),
     history: mergeHistory(local.history, remote.history),
     measurements: mergeMeasurements(local.measurements, remote.measurements),
+    lifetime: mergeLifetimeRecords(local.lifetime, remote.lifetime),
   };
 }

@@ -63,6 +63,16 @@ export type WeightEntry = z.infer<typeof WeightEntrySchema>;
 
 export const WeightValueSchema = WeightEntrySchema.shape.weightKg;
 
+export const TargetWeightValueSchema = z
+  .number()
+  .finite()
+  .min(PROFILE_LIMITS.weightKg.min, {
+    message: `Target weight must be at least ${PROFILE_LIMITS.weightKg.min} kg`,
+  })
+  .max(PROFILE_LIMITS.weightKg.max, {
+    message: `Target weight must be ${PROFILE_LIMITS.weightKg.max} kg or less`,
+  });
+
 export const UserProfileSchema = z.object({
   displayName: z
     .string()
@@ -85,6 +95,7 @@ export const UserProfileSchema = z.object({
     .optional(),
   gender: GenderSchema.nullable().optional(),
   dateOfBirth: dateKeySchema.nullable().optional(),
+  targetWeightKg: TargetWeightValueSchema.nullable().optional(),
   goal: WeightGoalSchema.nullable().optional(),
   units: UnitsSchema.default(DEFAULT_UNITS),
   updatedAt: z.number().int().nonnegative().default(0),

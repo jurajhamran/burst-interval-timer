@@ -1,6 +1,8 @@
 import type { Firestore } from "firebase/firestore";
 import type { HistoryEntry } from "@/features/history/types/types";
 import { normalizeEntry } from "@/features/history/store";
+import type { LifetimeRecord } from "@/features/lifetime/types/types";
+import { normalizeLifetimeRecord } from "@/features/lifetime/store";
 import type {
   UserProfile,
   WeightEntry,
@@ -19,11 +21,13 @@ export interface CloudData {
   workouts: Workout[];
   history: HistoryEntry[];
   measurements: WeightEntry[];
+  lifetime: LifetimeRecord[];
 }
 
 const WORKOUTS = "workouts";
 const HISTORY = "history";
 const MEASUREMENTS = "measurements";
+const LIFETIME = "lifetime";
 
 /** Firestore rejects `undefined` field values, so remove them recursively. */
 function stripUndefined<T>(value: T): T {
@@ -48,12 +52,13 @@ export async function fetchCloudData(
     "firebase/firestore"
   );
 
-  const [profileSnap, workoutsSnap, historySnap, measurementsSnap] =
+  const [profileSnap, workoutsSnap, historySnap, measurementsSnap, lifetimeSnap] =
     await Promise.all([
       getDoc(doc(db, "users", uid)),
       getDocs(collection(db, "users", uid, WORKOUTS)),
       getDocs(collection(db, "users", uid, HISTORY)),
       getDocs(collection(db, "users", uid, MEASUREMENTS)),
+      getDocs(collection(db, "users", uid, LIFETIME)),
     ]);
 
   const profileResult = profileSnap.exists()
@@ -81,11 +86,21 @@ export async function fetchCloudData(
     if (result.success) measurements.push(result.data);
   }
 
+  const lifetime: LifetimeRecord[] = [];
+  for (const item of lifetimeSnap.docs) {
+    const record = normalizeLifetimeRecord({
+      ...item.data(),
+      id: item.id,
+    });
+    if (record) lifetime.push(record);
+  }
+
   return {
     profile: profileResult?.success ? profileResult.data : null,
     workouts,
     history,
     measurements,
+    lifetime,
   };
 }
 
@@ -102,7 +117,7 @@ export async function deleteAllUserData(
     "firebase/firestore"
   );
 
-  for (const name of [WORKOUTS, HISTORY, MEASUREMENTS]) {
+  for (const name of [WORKOUTS, HISTORY, MEASUREMENTS, LIFETIME]) {
     const snapshot = await getDocs(collection(db, "users", uid, name));
     let batch = writeBatch(db);
     let pending = 0;
@@ -186,6 +201,11 @@ export async function writeMergedData(
     );
   }
 
+  const lifetimeDiff = diffById(remote.lifetime, merged.lifetime);
+  for (const record of [...lifetimeDiff.added, ...lifetimeDiff.updated]) {
+    await setDocument(["users", uid, LIFETIME, record.id], record);
+  }
+
   await flush();
 }
 
@@ -260,6 +280,15 @@ export async function deleteMeasurement(
   await deleteDoc(doc(db, "users", uid, MEASUREMENTS, date));
 }
 
+export async function writeLifetimeRecord(
+  db: Firestore,
+  uid: string,
+  record: LifetimeRecord,
+): Promise<void> {
+  const { doc, setDoc } = await import("firebase/firestore");
+  await setDoc(doc(db, "users", uid, LIFETIME, record.id), record);
+}
+
 export interface CloudHandlers {
   onProfile: (profile: UserProfile) => void;
   onWorkout: (workout: Workout) => void;
@@ -268,6 +297,7 @@ export interface CloudHandlers {
   onHistoryRemoved: (id: string) => void;
   onMeasurement: (entry: WeightEntry) => void;
   onMeasurementRemoved: (date: string) => void;
+  onLifetime: (record: LifetimeRecord) => void;
   onError: (error: unknown) => void;
 }
 
@@ -345,6 +375,23 @@ export async function subscribeCloudData(
             date: change.doc.id,
           });
           if (result.success) handlers.onMeasurement(result.data);
+        }
+      },
+      handlers.onError,
+    ),
+  );
+
+  unsubscribers.push(
+    onSnapshot(
+      collection(db, "users", uid, LIFETIME),
+      (snapshot) => {
+        for (const change of snapshot.docChanges()) {
+          if (change.type === "removed") continue;
+          const record = normalizeLifetimeRecord({
+            ...change.doc.data(),
+            id: change.doc.id,
+          });
+          if (record) handlers.onLifetime(record);
         }
       },
       handlers.onError,

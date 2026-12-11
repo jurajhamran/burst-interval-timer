@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp, CalendarIcon } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarIcon, Target } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/input";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { useProfileStore } from "../store";
 import {
   WEIGHT_DELTA_EPSILON,
+  getTargetProgress,
   weightDeltaProgressLabel,
   weightDeltaTone,
 } from "../goal";
@@ -30,6 +31,7 @@ import type { Units, WeightGoal } from "../types/types";
 import { toast } from "@/features/toast/store";
 import { WeightTrend } from "./WeightTrend";
 import { BmiIndicator } from "./BmiIndicator";
+import { TargetWeightDialog } from "./TargetWeightDialog";
 
 const WeightDatePicker = lazy(() => import("./WeightDatePicker"));
 
@@ -100,6 +102,13 @@ export function WeightCard() {
   const recent = recentMeasurements(measurements, 5);
   const deltaKg = latest && previous ? latest.weightKg - previous.weightKg : null;
   const bmi = getBmiSummary(latest?.weightKg, profile.heightCm);
+  const targetKg = profile.targetWeightKg ?? null;
+  const targetProgress =
+    latest && targetKg !== null
+      ? getTargetProgress(latest.weightKg, targetKg, goal)
+      : null;
+
+  const [targetOpen, setTargetOpen] = useState(false);
 
   const [date, setDate] = useState(localDateKey());
   const [weight, setWeight] = useState("");
@@ -168,6 +177,37 @@ export function WeightCard() {
                     />
                   </p>
                 )}
+                <button
+                  type="button"
+                  data-testid="target-weight"
+                  onClick={() => setTargetOpen(true)}
+                  className={cn(
+                    "mt-2 inline-flex max-w-full items-baseline gap-1.5 text-left text-xs font-medium hover:underline",
+                    targetProgress?.reached
+                      ? "text-rest"
+                      : "text-muted-foreground",
+                  )}
+                >
+                  <Target
+                    className="size-3.5 shrink-0 self-center"
+                    aria-hidden
+                  />
+                  {targetKg === null ? (
+                    "Set target weight"
+                  ) : (
+                    <span className="min-w-0">
+                      Target {formatWeight(targetKg, units)}
+                      {targetProgress && (
+                        <span className="font-normal">
+                          {" · "}
+                          {targetProgress.reached
+                            ? "Goal reached"
+                            : `${formatWeight(targetProgress.remainingKg, units)} to go`}
+                        </span>
+                      )}
+                    </span>
+                  )}
+                </button>
               </>
             ) : (
               <p className="mt-1 text-sm text-muted-foreground">
@@ -308,6 +348,11 @@ export function WeightCard() {
           </div>
         </section>
       ) : null}
+
+      <TargetWeightDialog
+        open={targetOpen}
+        onClose={() => setTargetOpen(false)}
+      />
     </div>
   );
 }
