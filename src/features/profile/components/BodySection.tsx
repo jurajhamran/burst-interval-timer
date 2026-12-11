@@ -7,6 +7,7 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { formatHeight } from "../measurements";
+import { getAge } from "../age";
 import { useProfileStore } from "../store";
 import type { Gender, Units, UserProfile } from "../types/types";
 import { BodyDetailsCard } from "./BodyDetailsCard";
@@ -24,7 +25,8 @@ function bodySummary(profile: UserProfile, units: Units): string {
   const parts: string[] = [];
   if (profile.heightCm != null) parts.push(formatHeight(profile.heightCm, units));
   if (profile.gender) parts.push(GENDER_LABELS[profile.gender]);
-  if (profile.age != null) parts.push(`${profile.age} yrs`);
+  const age = getAge(profile.dateOfBirth);
+  if (age !== null) parts.push(`${age} yrs`);
   return parts.join(" · ");
 }
 
@@ -63,7 +65,7 @@ export function BodySection() {
               <Ruler className="size-4 shrink-0 text-muted-foreground" />
               <span className="text-sm font-medium">Body details</span>
               <span className="truncate text-xs text-muted-foreground">
-                {hasDetails ? summary : "Add height, gender and age"}
+                {hasDetails ? summary : "Add height, gender and date of birth"}
               </span>
             </span>
             <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform data-[panel-open]:rotate-180" />

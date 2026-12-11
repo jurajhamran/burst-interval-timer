@@ -12,6 +12,7 @@ import {
 import { useProfileStore } from "../store";
 import { BodyDetailsSchema, type Gender } from "../types/types";
 import { heightInputsToCm, heightToInputs } from "../measurements";
+import { dobInputBounds, getAge, validateDateOfBirth } from "../age";
 import { toast } from "@/features/toast/store";
 
 const GENDER_ITEMS: { value: Gender | null; label: string }[] = [
@@ -38,11 +39,14 @@ export function BodyDetailsCard({
   const [heightFeet, setHeightFeet] = useState("");
   const [heightInches, setHeightInches] = useState("");
   const [gender, setGender] = useState<Gender | "">(profile.gender ?? "");
-  const [age, setAge] = useState("");
-  const [errors, setErrors] = useState<{ heightCm?: string; age?: string }>(
-    {},
-  );
+  const [dateOfBirth, setDateOfBirth] = useState("");
+  const [errors, setErrors] = useState<{
+    heightCm?: string;
+    dateOfBirth?: string;
+  }>({});
   const previousUnits = useRef(units);
+  const bounds = dobInputBounds();
+  const age = getAge(dateOfBirth);
 
   useEffect(() => {
     const inputs = heightToInputs(profile.heightCm);
@@ -50,8 +54,8 @@ export function BodyDetailsCard({
     setHeightFeet(inputs.feet);
     setHeightInches(inputs.inches);
     setGender(profile.gender ?? "");
-    setAge(profile.age === null || profile.age === undefined ? "" : String(profile.age));
-  }, [profile.heightCm, profile.gender, profile.age]);
+    setDateOfBirth(profile.dateOfBirth ?? "");
+  }, [profile.heightCm, profile.gender, profile.dateOfBirth]);
 
   useEffect(() => {
     if (previousUnits.current === units) return;
@@ -79,19 +83,29 @@ export function BodyDetailsCard({
       heightInches,
       units,
     );
+    const dob = dateOfBirth.trim() === "" ? null : dateOfBirth;
     const parsed = BodyDetailsSchema.safeParse({
       heightCm: cm,
       gender: gender === "" ? null : gender,
-      age: age.trim() === "" ? null : Number(age),
+      dateOfBirth: dob,
       units,
     });
 
+    const next: { heightCm?: string; dateOfBirth?: string } = {};
     if (!parsed.success) {
-      const next: { heightCm?: string; age?: string } = {};
       for (const issue of parsed.error.issues) {
         if (issue.path[0] === "heightCm") next.heightCm = issue.message;
-        if (issue.path[0] === "age") next.age = issue.message;
+        if (issue.path[0] === "dateOfBirth") {
+          next.dateOfBirth = issue.message;
+        }
       }
+    }
+    if (dob) {
+      const dobError = validateDateOfBirth(dob);
+      if (dobError) next.dateOfBirth = dobError;
+    }
+
+    if (!parsed.success || Object.keys(next).length > 0) {
       setErrors(next);
       toast.error("Check the highlighted fields");
       return;
@@ -102,6 +116,18 @@ export function BodyDetailsCard({
     onSaved?.();
     toast.success("Body details updated");
   };
+
+  const ageHint =
+    dateOfBirth !== "" && age !== null && age >= 0
+      ? `${age} ${age === 1 ? "year" : "years"} old`
+      : null;
+  const dobDescribedBy =
+    [
+      errors.dateOfBirth ? "date-of-birth-error" : null,
+      ageHint ? "date-of-birth-age" : null,
+    ]
+      .filter(Boolean)
+      .join(" ") || undefined;
 
   return (
     <div className="space-y-4">
@@ -197,28 +223,31 @@ export function BodyDetailsCard({
           </Select>
         </Field>
 
-        <Field data-invalid={!!errors.age}>
+        <Field data-invalid={!!errors.dateOfBirth}>
           <FieldLabel
-            htmlFor="profile-age"
+            htmlFor="profile-dob"
             className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
           >
-            Age
+            Date of birth
           </FieldLabel>
           <Input
-            id="profile-age"
-            type="number"
-            inputMode="numeric"
-            min={13}
-            max={120}
-            placeholder="30"
-            value={age}
-            aria-invalid={!!errors.age}
-            aria-describedby={errors.age ? "age-error" : undefined}
-            onChange={(event) => setAge(event.target.value)}
+            id="profile-dob"
+            type="date"
+            min={bounds.min}
+            max={bounds.max}
+            value={dateOfBirth}
+            aria-invalid={!!errors.dateOfBirth}
+            aria-describedby={dobDescribedBy}
+            onChange={(event) => setDateOfBirth(event.target.value)}
           />
-          {errors.age && (
-            <FieldError id="age-error" className="text-xs">
-              {errors.age}
+          {ageHint && (
+            <p id="date-of-birth-age" className="text-xs text-muted-foreground">
+              {ageHint}
+            </p>
+          )}
+          {errors.dateOfBirth && (
+            <FieldError id="date-of-birth-error" className="text-xs">
+              {errors.dateOfBirth}
             </FieldError>
           )}
         </Field>

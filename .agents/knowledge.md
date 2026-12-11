@@ -127,7 +127,7 @@ suite. A green `npm run test:run` alone is not enough.
    │  │                       components/, hooks/
    │  ├─ history/             store, stats, charts, types, components/HistoryCharts,
    │  │                       TrainingSnapshot, TrainingSection, HistoryList
-   │  ├─ profile/             store, config, measurements, signInPrompt, account, types,
+   │  ├─ profile/             store, config, measurements, age, signInPrompt, account, types,
    │  │                       components/ (ProfileHero, ProfileAvatar, AccountDetailsScreen,
    │  │                       BodySection, BodyDetailsCard, BmiIndicator, WeightCard,
    │  │                       WeightTrend, MeasurementsScreen), hooks/useSignInPrompt
@@ -222,7 +222,7 @@ UserProfile {
   displayName, email, photoURL   // filled from the Google account, nullable
   heightCm: number | null        // 50..250, stored metric
   gender: "male" | "female" | "other" | "prefer_not_to_say" | null
-  age: number | null             // int 13..120
+  dateOfBirth: string | null     // local calendar day, padded YYYY-MM-DD; age is derived
   goal: "cut" | "maintain" | "bulk" | null // weight-progress lens; null = unset
   units: "metric" | "imperial"   // display preference only; data stays kg/cm
   updatedAt: number              // conflict resolution for cloud sync
@@ -263,7 +263,7 @@ All stores use Zustand `persist` with `localStorage`. Storage keys keep the lega
 | `tabata-history` | `useHistoryStore` | 1 | `{ state: { entries }, version: 1 }` |
 | `tabata-settings` | `useSettingsStore` | 1 | sound, volume, vibration, confetti, lastBackupAt |
 | `tabata-theme` | `useThemeStore` | 0 (implicit) | `{ state: { theme } }` |
-| `tabata-profile` | `useProfileStore` | 1 | `{ state: { profile, measurements }, version: 1 }` |
+| `tabata-profile` | `useProfileStore` | 2 | `{ state: { profile, measurements }, version: 2 }` |
 | `tabata-signin-prompt-at` | none (raw `localStorage`) | — | epoch ms of the last sign-in nudge |
 
 - The timer store is **not** persisted. Refreshing mid-workout loses the session. This is
@@ -491,7 +491,12 @@ not affected.
 **Profile.** `features/profile/store.ts` (`tabata-profile`) owns `profile` and
 `measurements`. Weight is one entry per local day (`localDateKey`, padded `YYYY-MM-DD`),
 upserted by date and always stored in kg; height is stored in cm. Units only change
-display/input values. The units toggle in Settings → Measurements writes to the profile
+display/input values. Date of birth is stored as a padded local `YYYY-MM-DD` string and the
+age is derived with `features/profile/age.ts` (`getAge`, `validateDateOfBirth`,
+`dobInputBounds`), never persisted. The minimum age (13) and maximum (120) are checked from
+the derived age at save time, not inside the Zod schema, because they depend on today's
+date. The profile store migration to version 2 drops the legacy numeric `age`; users enter
+a date of birth once. The units toggle in Settings → Measurements writes to the profile
 store immediately so the weight module converts with it; an in-progress height input is
 converted too. Units live on `UserProfile` (synced) and must never be duplicated in
 `tabata-settings`.
@@ -710,7 +715,8 @@ link, so sharing needs no backend, account or new dependency.
   use fixed `new Date(2026, 10, 10, 12).getTime()` timestamps.
 - Cover: engine phase building, timer store transitions, workout CRUD, validation, copy-name
   rules, history stats/charts, backup parse/plan, last-backup formatting, profile/measurement
-  schemas and conversions, sync merge/diff, and the sign-in prompt policy. `signInPrompt.test.ts`
+  schemas and conversions, derived age from date of birth, sync merge/diff, and the sign-in
+  prompt policy. `signInPrompt.test.ts`
   stubs `localStorage` with `vi.stubGlobal` because the environment is node.
 
 ### E2E tests (Playwright)
@@ -728,7 +734,7 @@ e2e/
 ├─ import.spec.ts           share link + clipboard, import, duplicate skip, name collision,
 │                           invalid link
 ├─ profile.spec.ts          nav/redirect, local account, stats, training tabs, body details
-│                           collapse, weight, goal-aware delta colors, units, calendar date
+│                           (date of birth -> age), collapse, weight, goal-aware delta colors, units, calendar date
 │                           pick, measurements page edit/delete, recent-entry preview,
 │                           account-details navigation
 └─ settings.spec.ts         toggle persistence, units persistence, backup reminder, export

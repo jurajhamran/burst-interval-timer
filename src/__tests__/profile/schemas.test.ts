@@ -79,12 +79,13 @@ describe("UserProfileSchema", () => {
     const parsed = UserProfileSchema.parse({
       heightCm: 180,
       gender: "female",
-      age: 30,
+      dateOfBirth: "1996-01-01",
       units: "imperial",
       displayName: "  Sam  ",
     });
     expect(parsed.heightCm).toBe(180);
     expect(parsed.gender).toBe("female");
+    expect(parsed.dateOfBirth).toBe("1996-01-01");
     expect(parsed.units).toBe("imperial");
     expect(parsed.displayName).toBe("Sam");
   });
@@ -92,9 +93,9 @@ describe("UserProfileSchema", () => {
   it("rejects out-of-range body details", () => {
     expect(UserProfileSchema.safeParse({ heightCm: 49 }).success).toBe(false);
     expect(UserProfileSchema.safeParse({ heightCm: 251 }).success).toBe(false);
-    expect(UserProfileSchema.safeParse({ age: 12 }).success).toBe(false);
-    expect(UserProfileSchema.safeParse({ age: 121 }).success).toBe(false);
-    expect(UserProfileSchema.safeParse({ age: 30.5 }).success).toBe(false);
+    for (const dateOfBirth of ["1996-02-30", "01-01-1996", "1996-1-1"]) {
+      expect(UserProfileSchema.safeParse({ dateOfBirth }).success).toBe(false);
+    }
     expect(UserProfileSchema.safeParse({ gender: "unknown" }).success).toBe(
       false,
     );
@@ -114,11 +115,11 @@ describe("BodyDetailsSchema", () => {
     const parsed = BodyDetailsSchema.parse({
       heightCm: null,
       gender: null,
-      age: null,
+      dateOfBirth: null,
       units: "metric",
     });
     expect(parsed.heightCm).toBeNull();
-    expect(parsed.age).toBeNull();
+    expect(parsed.dateOfBirth).toBeNull();
   });
 
   it("requires units", () => {
@@ -126,7 +127,7 @@ describe("BodyDetailsSchema", () => {
       BodyDetailsSchema.safeParse({
         heightCm: 180,
         gender: "male",
-        age: 30,
+        dateOfBirth: "1996-01-01",
       }).success,
     ).toBe(false);
   });
@@ -137,6 +138,12 @@ describe("user schemas", () => {
     expect(DEFAULT_PROFILE.units).toBe("metric");
     expect(DEFAULT_PROFILE.goal).toBeNull();
     expect(DEFAULT_PROFILE.updatedAt).toBe(0);
+  });
+
+  it("drops a legacy numeric age", () => {
+    const parsed = UserProfileSchema.parse({ age: 30, units: "metric" });
+    expect(parsed).not.toHaveProperty("age");
+    expect(parsed.dateOfBirth).toBeUndefined();
   });
 
   it("validates an auth user", () => {

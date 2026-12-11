@@ -25,6 +25,26 @@ interface ProfileState {
   deleteMeasurement: (date: string) => void;
 }
 
+interface PersistedProfileState {
+  profile?: unknown;
+  measurements?: unknown;
+}
+
+function normalizeProfile(raw: unknown): UserProfile {
+  const result = UserProfileSchema.safeParse(raw);
+  return result.success ? result.data : DEFAULT_PROFILE;
+}
+
+function normalizeMeasurements(raw: unknown): WeightEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const entries: WeightEntry[] = [];
+  for (const item of raw) {
+    const result = WeightEntrySchema.safeParse(item);
+    if (result.success) entries.push(result.data);
+  }
+  return sortMeasurements(entries);
+}
+
 export const useProfileStore = create<ProfileState>()(
   persist(
     (set) => ({
@@ -78,7 +98,15 @@ export const useProfileStore = create<ProfileState>()(
     }),
     {
       name: "tabata-profile",
-      version: 1,
+      version: 2,
+      migrate: (persistedState: unknown) => {
+        const state = persistedState as PersistedProfileState | undefined;
+        return {
+          ...state,
+          profile: normalizeProfile(state?.profile),
+          measurements: normalizeMeasurements(state?.measurements),
+        } as ProfileState;
+      },
     },
   ),
 );
