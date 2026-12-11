@@ -1,10 +1,10 @@
 import { dayKey } from "./stats";
 import type { HistoryEntry } from "./types/types";
 
-/** Selectable windows for the volume chart. */
-export type VolumeRange = 7 | 14 | 30 | "all";
+/** Selectable windows for the volume chart, in days. */
+export type VolumeRange = 7 | 14 | 30 | 90 | 365;
 
-export type VolumeGranularity = "day" | "week";
+export type VolumeGranularity = "day" | "week" | "month";
 
 export interface VolumePoint {
   key: string;
@@ -21,10 +21,12 @@ export interface VolumePoint {
 export interface VolumeSeries {
   points: VolumePoint[];
   granularity: VolumeGranularity;
-  /** Lowercase phrase for prose, e.g. "last 7 days" or "all time". */
+  /** Lowercase phrase for prose, e.g. "last 7 days" or "last 12 months". */
   rangeLabel: string;
   /** Capitalized phrase for the card header, e.g. "Last 7 days". */
   rangeTitle: string;
+  /** Lowercase phrase for the previous-period comparison in prose. */
+  comparisonLabel: string;
 }
 
 export interface WorkoutSlice {
@@ -39,10 +41,38 @@ export interface RangeDelta {
   deltaSeconds: number;
 }
 
-/** Ranges longer than this switch from daily to weekly buckets. */
-export const WEEKLY_THRESHOLD_DAYS = 90;
-
 const DAY_MS = 86_400_000;
+const MONTH_BUCKETS = 12;
+
+interface RangeMeta {
+  label: string;
+  title: string;
+  comparison: string;
+}
+
+const RANGE_META: Record<VolumeRange, RangeMeta> = {
+  7: { label: "last 7 days", title: "Last 7 days", comparison: "previous 7 days" },
+  14: {
+    label: "last 14 days",
+    title: "Last 14 days",
+    comparison: "previous 14 days",
+  },
+  30: {
+    label: "last 30 days",
+    title: "Last 30 days",
+    comparison: "previous 30 days",
+  },
+  90: {
+    label: "last 3 months",
+    title: "Last 3 months",
+    comparison: "previous 3 months",
+  },
+  365: {
+    label: "last 12 months",
+    title: "Last 12 months",
+    comparison: "previous 12 months",
+  },
+};
 
 function startOfLocalDay(ts: number): Date {
   const d = new Date(ts);
@@ -55,65 +85,119 @@ function daysBetween(from: Date, to: Date): number {
   return Math.round((to.getTime() - from.getTime()) / DAY_MS);
 }
 
-function rangeLabels(range: VolumeRange): { label: string; title: string } {
-  if (range === "all") return { label: "all time", title: "All time" };
-  return { label: `last ${range} days`, title: `Last ${range} days` };
+/** Daily buckets for short windows, weekly for a quarter, monthly for a year. */
+export function getGranularity(range: VolumeRange): VolumeGranularity {
+  if (range <= 14) return "day";
+  if (range <= 90) return "week";
+  return "month";
+}
+
+function monthSeries(
+  entries: HistoryEntry[],
+  today: Date,
+  meta: RangeMeta,
+): VolumeSeries {
+  const firstMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+  firstMonth.setMonth(firstMonth.getMonth() - (MONTH_BUCKETS - 1));
+
+  const tickFormatter = new Intl.DateTimeFormat(undefined, {
+    month: "short",
+  });
+  const fullFormatter = new Intl.DateTimeFormat(undefined, {
+    month: "long",
+    year: "numeric",
+  });
+
+  const points: VolumePoint[] = [];
+  for (let index = 0; index < MONTH_BUCKETS; index++) {
+    const start = new Date(
+      firstMonth.getFullYear(),
+      firstMonth.getMonth() + index,
+      1,
+    );
+    points.push({
+      key: dayKey(start.getTime()),
+      label: tickFormatter.format(start),
+      fullLabel: fullFormatter.format(start),
+      start: start.getTime(),
+      seconds: 0,
+      sessions: 0,
+    });
+  }
+
+  const firstStart = points[0].start;
+  const afterLast = new Date(
+    firstMonth.getFullYear(),
+    firstMonth.getMonth() + MONTH_BUCKETS,
+    1,
+  ).getTime();
+
+  for (const entry of entries) {
+    if (entry.completedAt < firstStart || entry.completedAt >= afterLast) {
+      continue;
+    }
+    const date = new Date(entry.completedAt);
+    const index =
+      (date.getFullYear() - firstMonth.getFullYear()) * 12 +
+      (date.getMonth() - firstMonth.getMonth());
+    if (index < 0 || index >= MONTH_BUCKETS) continue;
+    points[index].seconds += entry.durationSeconds;
+    points[index].sessions += 1;
+  }
+
+  return {
+    points,
+    granularity: "month",
+    rangeLabel: meta.label,
+    rangeTitle: meta.title,
+    comparisonLabel: meta.comparison,
+  };
 }
 
 /**
  * Sessions and time per bucket for the selected range, oldest first.
  * Buckets without sessions are included with zero values so gaps stay visible.
  *
- * Fixed ranges use one bucket per local day. "All time" starts at the earliest
- * recorded session and switches to weekly buckets once the span exceeds
- * `WEEKLY_THRESHOLD_DAYS`, so a long history stays readable.
+ * The bucket size follows the range: one per day up to two weeks, one per week
+ * up to a quarter, and one per calendar month for a year. The oldest weekly
+ * bucket starts at the window edge, so a partial first or current bucket is
+ * normal.
  */
 export function getVolume(
   entries: HistoryEntry[],
   range: VolumeRange,
   now: number = Date.now(),
 ): VolumeSeries {
+  const meta = RANGE_META[range];
   const today = startOfLocalDay(now);
-  const { label: rangeLabel, title: rangeTitle } = rangeLabels(range);
+  const granularity = getGranularity(range);
 
-  let earliest: Date | null = null;
-  for (const entry of entries) {
-    const day = startOfLocalDay(entry.completedAt);
-    if (!earliest || day.getTime() < earliest.getTime()) earliest = day;
+  if (granularity === "month") {
+    return monthSeries(entries, today, meta);
   }
 
-  if (range === "all" && !earliest) {
-    return { points: [], granularity: "day", rangeLabel, rangeTitle };
-  }
-
-  const spanDays =
-    range === "all"
-      ? Math.max(1, daysBetween(earliest as Date, today) + 1)
-      : range;
-
-  const granularity: VolumeGranularity =
-    spanDays > WEEKLY_THRESHOLD_DAYS ? "week" : "day";
   const bucketDays = granularity === "week" ? 7 : 1;
-  const bucketCount = Math.ceil(spanDays / bucketDays);
+  const bucketCount = Math.ceil(range / bucketDays);
+
+  const windowStart = new Date(today);
+  windowStart.setDate(today.getDate() - (range - 1));
+  windowStart.setHours(0, 0, 0, 0);
 
   const tickFormatter = new Intl.DateTimeFormat(
     undefined,
-    granularity === "day" && spanDays <= 7
+    granularity === "day" && range <= 7
       ? { weekday: "short" }
       : { month: "short", day: "numeric" },
   );
   const fullFormatter = new Intl.DateTimeFormat(
     undefined,
-    granularity === "week"
-      ? { month: "short", day: "numeric" }
-      : { weekday: "short", day: "numeric", month: "short" },
+    { weekday: "short", day: "numeric", month: "short" },
   );
 
   const points: VolumePoint[] = [];
   for (let index = 0; index < bucketCount; index++) {
-    const daysBack = (bucketCount - 1 - index) * bucketDays;
-    const start = new Date(today);
-    start.setDate(today.getDate() - daysBack - (bucketDays - 1));
+    const start = new Date(windowStart);
+    start.setDate(windowStart.getDate() + index * bucketDays);
     start.setHours(0, 0, 0, 0);
 
     points.push({
@@ -130,15 +214,24 @@ export function getVolume(
   }
 
   for (const entry of entries) {
-    const offset = daysBetween(startOfLocalDay(entry.completedAt), today);
-    if (offset < 0) continue;
-    const index = bucketCount - 1 - Math.floor(offset / bucketDays);
+    const offset = daysBetween(
+      windowStart,
+      startOfLocalDay(entry.completedAt),
+    );
+    if (offset < 0 || offset >= range) continue;
+    const index = Math.floor(offset / bucketDays);
     if (index < 0 || index >= bucketCount) continue;
     points[index].seconds += entry.durationSeconds;
     points[index].sessions += 1;
   }
 
-  return { points, granularity, rangeLabel, rangeTitle };
+  return {
+    points,
+    granularity,
+    rangeLabel: meta.label,
+    rangeTitle: meta.title,
+    comparisonLabel: meta.comparison,
+  };
 }
 
 /**

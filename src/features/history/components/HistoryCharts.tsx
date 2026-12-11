@@ -26,7 +26,8 @@ const RANGE_OPTIONS: { value: VolumeRange; short: string; label: string }[] = [
   { value: 7, short: "7d", label: "Last 7 days" },
   { value: 14, short: "14d", label: "Last 14 days" },
   { value: 30, short: "30d", label: "Last 30 days" },
-  { value: "all", short: "All", label: "All time" },
+  { value: 90, short: "3m", label: "Last 3 months" },
+  { value: 365, short: "1y", label: "Last 12 months" },
 ];
 
 function formatSecondsShort(seconds: number): string {
@@ -204,8 +205,7 @@ export default function HistoryCharts({ entries }: { entries: HistoryEntry[] }) 
   const now = Date.now();
 
   const series = getVolume(entries, range, now);
-  const deltaDays = typeof range === "number" ? range : null;
-  const delta = deltaDays === null ? null : getRangeDelta(entries, deltaDays, now);
+  const delta = getRangeDelta(entries, range, now);
 
   const totalSeconds = series.points.reduce((sum, day) => sum + day.seconds, 0);
   const totalSessions = series.points.reduce((sum, day) => sum + day.sessions, 0);
@@ -245,8 +245,11 @@ export default function HistoryCharts({ entries }: { entries: HistoryEntry[] }) 
           <span className="font-medium tabular-nums text-fg">
             {formatSecondsShort(totalSeconds)}
           </span>
-          {delta && deltaDays !== null && (
-            <RangeDeltaText delta={delta} days={deltaDays} />
+          {delta && (
+            <RangeDeltaText
+              delta={delta}
+              comparison={series.comparisonLabel}
+            />
           )}
         </p>
 
@@ -357,13 +360,19 @@ export default function HistoryCharts({ entries }: { entries: HistoryEntry[] }) 
   );
 }
 
-function RangeDeltaText({ delta, days }: { delta: RangeDelta; days: number }) {
+function RangeDeltaText({
+  delta,
+  comparison,
+}: {
+  delta: RangeDelta;
+  comparison: string;
+}) {
   if (delta.previousSeconds === 0) {
-    return <> · no data for the previous {days} days</>;
+    return <> · no data for the {comparison}</>;
   }
 
   if (delta.deltaSeconds === 0) {
-    return <> · same as the previous {days} days</>;
+    return <> · same as the {comparison}</>;
   }
 
   const sign = delta.deltaSeconds > 0 ? "+" : "-";
@@ -374,8 +383,7 @@ function RangeDeltaText({ delta, days }: { delta: RangeDelta; days: number }) {
       {" · "}
       <span className={`tabular-nums ${tone}`}>
         {sign}
-        {formatSecondsShort(Math.abs(delta.deltaSeconds))} vs previous {days}{" "}
-        days
+        {formatSecondsShort(Math.abs(delta.deltaSeconds))} vs {comparison}
       </span>
     </>
   );

@@ -62,22 +62,75 @@ describe("getVolume", () => {
     expect(points.reduce((sum, day) => sum + day.seconds, 0)).toBe(0);
   });
 
-  it("supports 14 and 30 day windows", () => {
+  it("keeps daily buckets for two weeks and switches to weekly at 30 days", () => {
     const twoWeeks = getVolume([entry(now, 60)], 14, now);
     const month = getVolume([entry(now, 60)], 30, now);
 
+    expect(twoWeeks.granularity).toBe("day");
     expect(twoWeeks.points).toHaveLength(14);
     expect(twoWeeks.points[13].seconds).toBe(60);
-    expect(month.points).toHaveLength(30);
-    expect(month.points[29].seconds).toBe(60);
+
+    expect(month.granularity).toBe("week");
+    expect(month.points).toHaveLength(5);
+    expect(month.points[4].seconds).toBe(60);
+  });
+
+  it("uses weekly buckets for a quarter and monthly buckets for a year", () => {
+    const quarter = getVolume([], 90, now);
+    const year = getVolume([], 365, now);
+
+    expect(quarter.granularity).toBe("week");
+    expect(quarter.points).toHaveLength(13);
+    expect(quarter.rangeLabel).toBe("last 3 months");
+    expect(quarter.comparisonLabel).toBe("previous 3 months");
+
+    expect(year.granularity).toBe("month");
+    expect(year.points).toHaveLength(12);
+    expect(year.rangeLabel).toBe("last 12 months");
+    expect(year.points[11].key).toBe("2026-10-1");
+  });
+
+  it("sums sessions into the matching calendar month", () => {
+    const { points } = getVolume(
+      [
+        entry(new Date(2026, 10, 10, 8).getTime(), 60),
+        entry(new Date(2026, 10, 1, 8).getTime(), 40),
+        entry(new Date(2026, 0, 15, 8).getTime(), 30),
+      ],
+      365,
+      now,
+    );
+
+    expect(points[11].seconds).toBe(100);
+    expect(points[11].sessions).toBe(2);
+    expect(points[1].seconds).toBe(30);
+    expect(points[1].sessions).toBe(1);
+  });
+
+  it("ignores monthly entries outside the last twelve months", () => {
+    const tooOld = new Date(2024, 0, 15, 8).getTime();
+    const nextMonth = new Date(2026, 11, 2, 8).getTime();
+    const { points } = getVolume(
+      [entry(tooOld, 500), entry(nextMonth, 700)],
+      365,
+      now,
+    );
+
+    expect(points.reduce((sum, point) => sum + point.seconds, 0)).toBe(0);
   });
 
   it("exposes short and full labels", () => {
-    const [day] = getVolume([], 30, now).points;
+    const week = getVolume([], 30, now).points[0];
+    const month = getVolume([], 365, now).points[11];
 
-    expect(day.label).toContain("12");
-    expect(day.fullLabel).toContain("Oct");
-    expect(day.fullLabel).toContain("12");
+    expect(week.label).toContain("12");
+    expect(week.fullLabel.startsWith("Week of ")).toBe(true);
+    expect(month.label).toBe(
+      new Intl.DateTimeFormat(undefined, { month: "short" }).format(
+        new Date(2026, 10, 1),
+      ),
+    );
+    expect(month.fullLabel).toContain("2026");
   });
 
   it("uses weekday ticks for a one week window", () => {
@@ -88,45 +141,6 @@ describe("getVolume", () => {
         new Date(2026, 10, 10),
       ),
     );
-  });
-
-  it("starts an all-time series at the earliest session", () => {
-    const { points, granularity, rangeLabel } = getVolume(
-      [entry(new Date(2026, 10, 7, 9).getTime(), 30), entry(now, 60)],
-      "all",
-      now,
-    );
-
-    expect(granularity).toBe("day");
-    expect(rangeLabel).toBe("all time");
-    expect(points).toHaveLength(4);
-    expect(points[0].key).toBe("2026-10-7");
-    expect(points[0].seconds).toBe(30);
-    expect(points[3].seconds).toBe(60);
-  });
-
-  it("switches to weekly buckets for long all-time histories", () => {
-    const hundredDaysAgo = new Date(2026, 7, 2, 9).getTime();
-    const { points, granularity } = getVolume(
-      [entry(hundredDaysAgo, 40), entry(now, 60)],
-      "all",
-      now,
-    );
-
-    expect(granularity).toBe("week");
-    expect(points.length).toBeLessThan(20);
-    expect(points.reduce((sum, point) => sum + point.seconds, 0)).toBe(100);
-    expect(points[0].seconds).toBe(40);
-    expect(points[points.length - 1].seconds).toBe(60);
-    expect(points[0].fullLabel.startsWith("Week of ")).toBe(true);
-  });
-
-  it("returns an empty series for all time with no sessions", () => {
-    const series = getVolume([], "all", now);
-
-    expect(series.points).toEqual([]);
-    expect(series.rangeLabel).toBe("all time");
-    expect(series.rangeTitle).toBe("All time");
   });
 });
 
@@ -241,6 +255,22 @@ describe("getRangeDelta", () => {
         entry(new Date(2026, 7, 1, 9).getTime(), 999),
       ],
       30,
+      now,
+    );
+
+    expect(delta.currentSeconds).toBe(50);
+    expect(delta.previousSeconds).toBe(20);
+    expect(delta.deltaSeconds).toBe(30);
+  });
+
+  it("uses equal length windows for a 365 day range", () => {
+    const delta = getRangeDelta(
+      [
+        entry(new Date(2026, 10, 9, 9).getTime(), 50),
+        entry(new Date(2025, 10, 10, 9).getTime(), 20),
+        entry(new Date(2024, 10, 10, 9).getTime(), 999),
+      ],
+      365,
       now,
     );
 
