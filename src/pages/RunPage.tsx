@@ -4,6 +4,7 @@ import { TimerScreen } from "@/features/timer/components/TimerScreen";
 import { useTimerStore } from "@/features/timer/store";
 import { useWorkoutsStore } from "@/features/workouts/store";
 import { useHistoryStore } from "@/features/history/store";
+import { useLifetimeStore } from "@/features/lifetime/store";
 import { getTotalSeconds } from "@/features/timer/engine";
 import {
   AlertDialog,
@@ -23,6 +24,7 @@ export function RunPage() {
   const workouts = useWorkoutsStore((s) => s.workouts);
   const finished = useTimerStore((s) => s.finished);
   const addEntry = useHistoryStore((s) => s.addEntry);
+  const recordSession = useLifetimeStore((s) => s.recordSession);
   const loggedRef = useRef(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
@@ -39,16 +41,18 @@ export function RunPage() {
   useEffect(() => {
     if (finished && !loggedRef.current && workout) {
       loggedRef.current = true;
+      const durationSeconds = getTotalSeconds(workout);
       addEntry({
         id: crypto.randomUUID(),
         workoutId: workout.id,
         workoutName: workout.name,
         completedAt: Date.now(),
-        durationSeconds: getTotalSeconds(workout),
+        durationSeconds,
         rounds: workout.rounds,
       });
+      recordSession(durationSeconds);
     }
-  }, [finished, workout, addEntry]);
+  }, [finished, workout, addEntry, recordSession]);
 
   useEffect(() => {
     return () => {

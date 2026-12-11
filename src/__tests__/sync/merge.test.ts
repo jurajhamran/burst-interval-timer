@@ -7,6 +7,7 @@ import {
   mergeWorkouts,
 } from "@/features/sync/merge";
 import type { HistoryEntry } from "@/features/history/types/types";
+import type { LifetimeRecord } from "@/features/lifetime/types/types";
 import type {
   UserProfile,
   WeightEntry,
@@ -41,6 +42,15 @@ function weight(date: string, weightKg: number, updatedAt = 0): WeightEntry {
   return { date, weightKg, updatedAt };
 }
 
+function lifetime(
+  id: string,
+  sessions: number,
+  seconds: number,
+  updatedAt = 0,
+): LifetimeRecord {
+  return { id, sessions, seconds, updatedAt };
+}
+
 function profile(patch: Partial<UserProfile>): UserProfile {
   return {
     displayName: null,
@@ -49,6 +59,7 @@ function profile(patch: Partial<UserProfile>): UserProfile {
     heightCm: null,
     gender: null,
     dateOfBirth: null,
+    targetWeightKg: null,
     units: "metric",
     updatedAt: 0,
     ...patch,
@@ -177,6 +188,20 @@ describe("mergeProfile", () => {
     expect(merged.goal).toBe("bulk");
   });
 
+  it("keeps the target weight from the newer profile and fills gaps", () => {
+    const newerTarget = mergeProfile(
+      profile({ targetWeightKg: 72, updatedAt: 10 }),
+      profile({ targetWeightKg: 70, updatedAt: 20 }),
+    );
+    expect(newerTarget.targetWeightKg).toBe(70);
+
+    const filled = mergeProfile(
+      profile({ targetWeightKg: 72, updatedAt: 10 }),
+      profile({ targetWeightKg: null, updatedAt: 20 }),
+    );
+    expect(filled.targetWeightKg).toBeNull();
+  });
+
   it("falls back to the older goal when the newer profile has none", () => {
     const merged = mergeProfile(
       profile({ goal: "cut", updatedAt: 10 }),
@@ -203,12 +228,14 @@ describe("mergeSnapshot", () => {
         workouts: [workout("a", "Local", 1)],
         history: [history("h1", 100)],
         measurements: [weight("2024-01-01", 80)],
+        lifetime: [lifetime("device-a", 3, 300, 10)],
       },
       {
         profile: null,
         workouts: [workout("b", "Remote", 1)],
         history: [history("h2", 200)],
         measurements: [weight("2024-01-02", 79)],
+        lifetime: [lifetime("device-b", 2, 200, 10)],
       },
     );
 
@@ -216,5 +243,9 @@ describe("mergeSnapshot", () => {
     expect(merged.workouts.map((item) => item.id)).toEqual(["a", "b"]);
     expect(merged.history.map((item) => item.id)).toEqual(["h2", "h1"]);
     expect(merged.measurements).toHaveLength(2);
+    expect(merged.lifetime.map((item) => item.id)).toEqual([
+      "device-a",
+      "device-b",
+    ]);
   });
 });

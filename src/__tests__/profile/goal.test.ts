@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   WEIGHT_GOAL_LABELS,
+  getTargetProgress,
   weightDeltaProgressLabel,
   weightDeltaTone,
   weightGoalLabel,
@@ -52,5 +53,53 @@ describe("goal labels", () => {
     expect(weightDeltaProgressLabel("positive")).toBe("on track");
     expect(weightDeltaProgressLabel("negative")).toBe("off track");
     expect(weightDeltaProgressLabel("neutral")).toBeNull();
+  });
+});
+
+describe("getTargetProgress", () => {
+  it("reports the remaining distance when cutting", () => {
+    expect(getTargetProgress(80, 75, "cut")).toEqual({
+      remainingKg: 5,
+      reached: false,
+      direction: "lose",
+    });
+  });
+
+  it("reports the remaining distance when bulking", () => {
+    expect(getTargetProgress(70, 75, "bulk")).toEqual({
+      remainingKg: 5,
+      reached: false,
+      direction: "gain",
+    });
+  });
+
+  it("marks the target reached at or past the goal in the right direction", () => {
+    expect(getTargetProgress(75, 75, "cut")?.reached).toBe(true);
+    expect(getTargetProgress(74, 75, "cut")?.reached).toBe(true);
+    expect(getTargetProgress(76, 75, "cut")?.reached).toBe(false);
+    expect(getTargetProgress(75, 75, "bulk")?.reached).toBe(true);
+    expect(getTargetProgress(78, 75, "bulk")?.reached).toBe(true);
+    expect(getTargetProgress(74, 75, "bulk")?.reached).toBe(false);
+  });
+
+  it("uses the magnitude of the difference when maintaining", () => {
+    const progress = getTargetProgress(75.4, 75, "maintain");
+    expect(progress?.direction).toBeNull();
+    expect(progress?.reached).toBe(false);
+    expect(progress?.remainingKg).toBeCloseTo(0.4);
+
+    expect(getTargetProgress(75.01, 75, "maintain")?.reached).toBe(true);
+  });
+
+  it("infers direction without a goal", () => {
+    expect(getTargetProgress(80, 75, null)?.direction).toBe("lose");
+    expect(getTargetProgress(70, 75, null)?.direction).toBe("gain");
+    expect(getTargetProgress(75, 75, undefined)?.direction).toBeNull();
+  });
+
+  it("returns null without both weights", () => {
+    expect(getTargetProgress(null, 75, "cut")).toBeNull();
+    expect(getTargetProgress(80, null, "cut")).toBeNull();
+    expect(getTargetProgress(Number.NaN, 75, "cut")).toBeNull();
   });
 });

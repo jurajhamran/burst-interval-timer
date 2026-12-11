@@ -80,12 +80,14 @@ describe("UserProfileSchema", () => {
       heightCm: 180,
       gender: "female",
       dateOfBirth: "1996-01-01",
+      targetWeightKg: 72.5,
       units: "imperial",
       displayName: "  Sam  ",
     });
     expect(parsed.heightCm).toBe(180);
     expect(parsed.gender).toBe("female");
     expect(parsed.dateOfBirth).toBe("1996-01-01");
+    expect(parsed.targetWeightKg).toBe(72.5);
     expect(parsed.units).toBe("imperial");
     expect(parsed.displayName).toBe("Sam");
   });
@@ -93,6 +95,15 @@ describe("UserProfileSchema", () => {
   it("rejects out-of-range body details", () => {
     expect(UserProfileSchema.safeParse({ heightCm: 49 }).success).toBe(false);
     expect(UserProfileSchema.safeParse({ heightCm: 251 }).success).toBe(false);
+    expect(
+      UserProfileSchema.safeParse({ targetWeightKg: 19.9 }).success,
+    ).toBe(false);
+    expect(
+      UserProfileSchema.safeParse({ targetWeightKg: 400.1 }).success,
+    ).toBe(false);
+    expect(
+      UserProfileSchema.safeParse({ targetWeightKg: Number.NaN }).success,
+    ).toBe(false);
     for (const dateOfBirth of ["1996-02-30", "01-01-1996", "1996-1-1"]) {
       expect(UserProfileSchema.safeParse({ dateOfBirth }).success).toBe(false);
     }

@@ -65,6 +65,8 @@ test.describe("timer", () => {
     await page.getByRole("button", { name: "Done" }).click();
 
     await page.getByRole("link", { name: "Profile" }).click();
+    await expect(page.getByTestId("lifetime-sessions")).toHaveText("1");
+    await expect(page.getByTestId("lifetime-time")).toHaveText("0:05");
     await page.getByRole("tab", { name: "Sessions" }).click();
 
     const rows = page.getByTestId("session-entry");

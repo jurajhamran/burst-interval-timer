@@ -73,3 +73,55 @@ export function weightGoalLabel(
 ): string | null {
   return goal ? WEIGHT_GOAL_LABELS[goal] : null;
 }
+
+export interface TargetProgress {
+  /** Absolute distance to the target in kg. Meaningful when `reached` is false. */
+  remainingKg: number;
+  reached: boolean;
+  direction: "lose" | "gain" | null;
+}
+
+/**
+ * Progress of the latest weight against an optional target, interpreted through
+ * the goal. Cutting is reached at or below the target and bulking at or above
+ * it; maintaining (or no goal) only reports the distance.
+ */
+export function getTargetProgress(
+  latestKg: number | null | undefined,
+  targetKg: number | null | undefined,
+  goal: WeightGoal | null | undefined,
+): TargetProgress | null {
+  if (
+    latestKg == null ||
+    targetKg == null ||
+    !Number.isFinite(latestKg) ||
+    !Number.isFinite(targetKg)
+  ) {
+    return null;
+  }
+
+  const difference = targetKg - latestKg;
+  const direction: TargetProgress["direction"] =
+    goal === "cut"
+      ? "lose"
+      : goal === "bulk"
+        ? "gain"
+        : goal === "maintain"
+          ? null
+          : difference < 0
+            ? "lose"
+            : difference > 0
+              ? "gain"
+              : null;
+
+  let reached: boolean;
+  if (goal === "cut") {
+    reached = latestKg <= targetKg + WEIGHT_DELTA_EPSILON;
+  } else if (goal === "bulk") {
+    reached = latestKg >= targetKg - WEIGHT_DELTA_EPSILON;
+  } else {
+    reached = Math.abs(difference) < WEIGHT_DELTA_EPSILON;
+  }
+
+  return { remainingKg: Math.abs(difference), reached, direction };
+}

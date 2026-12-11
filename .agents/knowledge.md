@@ -127,6 +127,7 @@ suite. A green `npm run test:run` alone is not enough.
    │  │                       components/, hooks/
    │  ├─ history/             store, stats, charts, types, components/HistoryCharts,
    │  │                       TrainingSnapshot, TrainingSection, HistoryList
+   │  ├─ lifetime/            store (device counters), stats (totals/merge), types
    │  ├─ profile/             store, config, measurements, age, signInPrompt, account, types,
    │  │                       components/ (ProfileHero, ProfileAvatar, AccountDetailsScreen,
    │  │                       BodySection, BodyDetailsCard, BmiIndicator, WeightCard,
@@ -223,6 +224,7 @@ UserProfile {
   heightCm: number | null        // 50..250, stored metric
   gender: "male" | "female" | "other" | "prefer_not_to_say" | null
   dateOfBirth: string | null     // local calendar day, padded YYYY-MM-DD; age is derived
+  targetWeightKg: number | null  // 20..400, stored metric; optional goal destination
   goal: "cut" | "maintain" | "bulk" | null // weight-progress lens; null = unset
   units: "metric" | "imperial"   // display preference only; data stays kg/cm
   updatedAt: number              // conflict resolution for cloud sync
@@ -231,6 +233,13 @@ UserProfile {
 WeightEntry {
   date: string                   // local day, padded YYYY-MM-DD (also the Firestore doc id)
   weightKg: number               // 20..400, always metric
+  updatedAt: number
+}
+
+LifetimeRecord {
+  id: string                     // device id, or "migrated-history" for the history seed
+  sessions: number               // monotonic counter
+  seconds: number                // monotonic counter (planned seconds)
   updatedAt: number
 }
 ```
@@ -261,6 +270,7 @@ All stores use Zustand `persist` with `localStorage`. Storage keys keep the lega
 | --- | --- | --- | --- |
 | `tabata-workouts` | `useWorkoutsStore` | 5 | `{ state: { workouts }, version: 5 }` |
 | `tabata-history` | `useHistoryStore` | 1 | `{ state: { entries }, version: 1 }` |
+| `tabata-lifetime` | `useLifetimeStore` | 1 | `{ state: { deviceId, devices }, version: 1 }` |
 | `tabata-settings` | `useSettingsStore` | 1 | sound, volume, vibration, confetti, lastBackupAt |
 | `tabata-theme` | `useThemeStore` | 0 (implicit) | `{ state: { theme } }` |
 | `tabata-profile` | `useProfileStore` | 2 | `{ state: { profile, measurements }, version: 2 }` |
@@ -280,7 +290,9 @@ All stores use Zustand `persist` with `localStorage`. Storage keys keep the lega
 - Settings defaults: `soundEnabled: true`, `countdownSoundEnabled: true`, `volume: 0.8`,
   `vibrationEnabled: true`, `confettiEnabled: true`, `lastBackupAt: null`.
 - History is capped at **1000 entries** in both `addEntry` and `addEntries`. Stats and
-  charts derive from that array, so "total time" means "last 1000 sessions", not lifetime.
+  charts derive from that array, so chart "total time" is the last-1000 window. Lifetime
+  totals live in `tabata-lifetime` instead (see 5.10) and survive both the cap and
+  `clearHistory()`.
 - `updatedAt` on workouts is optional so pre-sync payloads still parse; mutations stamp
   `Date.now()` and sync treats a missing value as `0`.
 
@@ -503,7 +515,8 @@ converted too. Units live on `UserProfile` (synced) and must never be duplicated
 `ProfilePage` composes: `ProfileHero` (avatar, name, sign out, and an "Account details"
 link for signed-in users; signed-out users see the local-first explanation and sign-in
 button),
-`TrainingSnapshot` (sessions / total time / day streak strip), `BodySection` (`WeightCard` +
+`TrainingSnapshot` (lifetime sessions / lifetime time / day streak strip),
+`BodySection` (`WeightCard` +
 `WeightTrend` inline SVG, lazy `WeightDatePicker`, latest-five recent entries, and a
 collapsible `BodyDetailsCard`), and `TrainingSection` (Overview/Sessions shadcn `Tabs`
 with lazy `HistoryCharts` and `HistoryList`). Body details default open when empty and
@@ -540,6 +553,25 @@ when it moves away, and muted when maintaining or no goal is set. "No change" is
 neutral. The visible "on track / off track" suffix and an `sr-only` direction keep the
 meaning from relying on colour alone.
 
+**Target weight.** `profile.targetWeightKg` is an optional synced field (20–400 kg, nullable;
+no store version bump because every consumer treats absence as "unset"). `WeightCard` shows a
+`Target 75.0 kg · 3.2 kg to go` / `Goal reached` line under the latest weight, or
+`Set target weight` when empty. Tapping it opens `TargetWeightDialog`, which converts units at
+the boundary and writes through `updateProfile` (stamping `updatedAt`); the dialog also offers
+Remove. Progress is computed by the pure `getTargetProgress(latestKg, targetKg, goal)`:
+cutting is reached at or below the target, bulking at or above it, maintaining/no goal only
+reports the absolute distance. The `Target` suffix stays in the user's chosen units, and the
+reached state is conveyed by text as well as `text-rest` colour.
+
+**Lifetime counters.** `features/lifetime/` (`tabata-lifetime`) fixes the history cap. Each
+install owns a random `deviceId`; `recordSession` (called by `RunPage` next to `addEntry`)
+increments that device's monotonic `sessions`/`seconds`. On first run with the store absent,
+existing history is converted into one record with the shared id `"migrated-history"`, so a
+device that already synced the same history does not count it twice. `lifetimeTotals` sums all
+device records for `TrainingSnapshot`; the day streak still comes from `HistoryEntry`. Merging
+is idempotent: same-id records keep the highest value per field, and different ids are summed.
+The counters survive the 1000-entry cap and `clearHistory()`; there is no reset action.
+
 **Sign-in nudge.** `useSignInPrompt` (mounted in `TabsLayout`) shows a toast only when
 Firebase is configured, the user is signed out, there is local data, the route is not
 `/profile`, and the last nudge was at least 7 days ago (`tabata-signin-prompt-at`).
@@ -551,6 +583,7 @@ users/{uid}                        profile document (UserProfile + createdAt)
 users/{uid}/workouts/{workoutId}   Workout
 users/{uid}/history/{entryId}      HistoryEntry
 users/{uid}/measurements/{date}    WeightEntry (doc id = YYYY-MM-DD)
+users/{uid}/lifetime/{deviceId}    LifetimeRecord (doc id = device id)
 ```
 
 `firestore.rules` allows read/write only when `request.auth.uid == userId`. Deploy the
@@ -563,6 +596,9 @@ then subscribes to both Firestore and the local stores.
 - Workouts: newest `updatedAt` wins per id; missing counts as `0`; local wins ties.
 - History: union by id (immutable), sorted by `completedAt`, capped at 1000.
 - Measurements: one per date; newest `updatedAt` wins; remote wins ties.
+- Lifetime: union by device id; each counter keeps its highest value (monotonic, so an
+  increment is never lost and merging is idempotent). The merged record is queued back when
+  local was ahead of the incoming document.
 - Profile: newer `updatedAt` wins, and the newer doc's explicit values override; missing
   (`undefined`) optional fields fall back to the older doc.
 - Local changes are diffed (`diff.ts`), queued and written through after a 400 ms debounce.
@@ -656,8 +692,9 @@ link, so sharing needs no backend, account or new dependency.
    silently wipes workouts/history. Bump `version` and add `migrate` if the shape changes.
 2. **`index.html` reads `tabata-theme` directly.** Keep that script in sync with the theme
    store.
-3. **History is capped at 1000 entries.** Anything presented as "all time" is really
-   "last 1000 sessions". Add a lifetime counter store before claiming lifetime totals.
+3. **History is capped at 1000 entries.** Charts and the session list are a sliding window.
+   Use `tabata-lifetime` / `recordSession` for anything labelled "lifetime" or "all time";
+   never derive lifetime totals from `entries`.
 4. **The timer is not persisted.** A reload during a workout loses it. Do not "fix" this
    without being asked; it is a deliberate product decision.
 5. **`durationSeconds` is the planned workout length**, not measured elapsed time, so
@@ -714,9 +751,9 @@ link, so sharing needs no backend, account or new dependency.
 - `src/__tests__/factories.ts` holds shared builders; `charts.test.ts` and `stats.test.ts`
   use fixed `new Date(2026, 10, 10, 12).getTime()` timestamps.
 - Cover: engine phase building, timer store transitions, workout CRUD, validation, copy-name
-  rules, history stats/charts, backup parse/plan, last-backup formatting, profile/measurement
-  schemas and conversions, derived age from date of birth, sync merge/diff, and the sign-in
-  prompt policy. `signInPrompt.test.ts`
+  rules, history stats/charts, lifetime counter store/merge, backup parse/plan, last-backup
+  formatting, profile/measurement schemas and conversions, derived age from date of birth,
+  target-weight progress, sync merge/diff, and the sign-in prompt policy. `signInPrompt.test.ts`
   stubs `localStorage` with `vi.stubGlobal` because the environment is node.
 
 ### E2E tests (Playwright)
@@ -729,14 +766,15 @@ e2e/
 ├─ support/seed.ts          seedWorkouts / seedHistory via addInitScript
 ├─ home.spec.ts             render, preview, start
 ├─ editor.spec.ts           defaults, fixed rest rows, name limits, create, edit, delete
-├─ timer.spec.ts            pause/resume, stop confirmation, finish screen, finish -> history
+├─ timer.spec.ts            pause/resume, stop confirmation, finish screen, finish -> history + lifetime
 ├─ history.spec.ts          delete entry, clear all, charts + range dropdown
 ├─ import.spec.ts           share link + clipboard, import, duplicate skip, name collision,
 │                           invalid link
 ├─ profile.spec.ts          nav/redirect, local account, stats, training tabs, body details
-│                           (date of birth -> age), collapse, weight, goal-aware delta colors, units, calendar date
-│                           pick, measurements page edit/delete, recent-entry preview,
-│                           account-details navigation
+│                           (date of birth -> age), collapse, weight, goal-aware delta colors,
+│                           units, calendar date pick, target weight progress/units, lifetime
+│                           totals after history clear, measurements page edit/delete,
+│                           recent-entry preview, account-details navigation
 └─ settings.spec.ts         toggle persistence, units persistence, backup reminder, export
 ```
 

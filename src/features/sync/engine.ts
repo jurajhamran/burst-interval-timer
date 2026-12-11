@@ -1,6 +1,8 @@
 import type { Firestore } from "firebase/firestore";
 import type { HistoryEntry } from "@/features/history/types/types";
 import { useHistoryStore } from "@/features/history/store";
+import type { LifetimeRecord } from "@/features/lifetime/types/types";
+import { useLifetimeStore } from "@/features/lifetime/store";
 import type {
   UserProfile,
   WeightEntry,
@@ -19,6 +21,7 @@ import {
   fetchCloudData,
   subscribeCloudData,
   writeHistoryEntry,
+  writeLifetimeRecord,
   writeMeasurement,
   writeMergedData,
   writeProfile,
@@ -36,11 +39,13 @@ let errorNotified = false;
 const pendingWorkouts = new Map<string, Workout | null>();
 const pendingHistory = new Map<string, HistoryEntry | null>();
 const pendingMeasurements = new Map<string, WeightEntry | null>();
+const pendingLifetime = new Map<string, LifetimeRecord>();
 let pendingProfile: UserProfile | null = null;
 
 let workoutTimer: ReturnType<typeof setTimeout> | null = null;
 let historyTimer: ReturnType<typeof setTimeout> | null = null;
 let measurementTimer: ReturnType<typeof setTimeout> | null = null;
+let lifetimeTimer: ReturnType<typeof setTimeout> | null = null;
 let profileTimer: ReturnType<typeof setTimeout> | null = null;
 
 /**
@@ -64,6 +69,7 @@ function localSnapshot(): SyncSnapshot {
     workouts: useWorkoutsStore.getState().workouts,
     history: useHistoryStore.getState().entries,
     measurements: useProfileStore.getState().measurements,
+    lifetime: useLifetimeStore.getState().devices,
   };
 }
 
@@ -74,6 +80,7 @@ function applySnapshot(snapshot: SyncSnapshot): void {
     useHistoryStore.setState({ entries: snapshot.history });
     useProfileStore.getState().applyProfile(snapshot.profile);
     useProfileStore.getState().applyMeasurements(snapshot.measurements);
+    useLifetimeStore.getState().applyDevices(snapshot.lifetime);
   } finally {
     applyingRemote = false;
   }
@@ -204,6 +211,30 @@ async function flushMeasurements(): Promise<void> {
   }
 }
 
+function queueLifetime(record: LifetimeRecord): void {
+  pendingLifetime.set(record.id, record);
+  lifetimeTimer = schedule(lifetimeTimer, () => {
+    lifetimeTimer = null;
+    void track(flushLifetime());
+  });
+}
+
+async function flushLifetime(): Promise<void> {
+  const db = activeDb;
+  const uid = activeUid;
+  if (!db || !uid) return;
+  const records = [...pendingLifetime.values()];
+  pendingLifetime.clear();
+  try {
+    for (const record of records) {
+      await writeLifetimeRecord(db, uid, record);
+    }
+    markSynced();
+  } catch (error) {
+    handleSyncError(error);
+  }
+}
+
 function queueProfile(profile: UserProfile): void {
   pendingProfile = profile;
   profileTimer = schedule(profileTimer, () => {
@@ -259,7 +290,15 @@ function subscribeLocalStores(): (() => void)[] {
     }
   });
 
-  return [unsubWorkouts, unsubHistory, unsubProfile];
+  const unsubLifetime = useLifetimeStore.subscribe((state, previous) => {
+    if (applyingRemote || state.devices === previous.devices) return;
+    const diff = diffById(previous.devices, state.devices);
+    for (const record of [...diff.added, ...diff.updated]) {
+      queueLifetime(record);
+    }
+  });
+
+  return [unsubWorkouts, unsubHistory, unsubProfile, unsubLifetime];
 }
 
 function cloudHandlers() {
@@ -380,6 +419,31 @@ function cloudHandlers() {
         applyingRemote = false;
       }
     },
+    onLifetime: (record: LifetimeRecord) => {
+      const existing = useLifetimeStore
+        .getState()
+        .devices.find((device) => device.id === record.id);
+      if (existing && JSON.stringify(existing) === JSON.stringify(record)) {
+        return;
+      }
+
+      applyingRemote = true;
+      try {
+        useLifetimeStore.getState().applyDevices([record]);
+      } finally {
+        applyingRemote = false;
+      }
+
+      // Counters merge by highest value, so the local result can be ahead of
+      // the incoming document (for example after two devices were offline).
+      // Push the merged record back when that happens.
+      const merged = useLifetimeStore
+        .getState()
+        .devices.find((device) => device.id === record.id);
+      if (merged && JSON.stringify(merged) !== JSON.stringify(record)) {
+        queueLifetime(merged);
+      }
+    },
     onError: handleSyncError,
   };
 }
@@ -435,14 +499,17 @@ function stopSyncInternal(): void {
   if (workoutTimer) clearTimeout(workoutTimer);
   if (historyTimer) clearTimeout(historyTimer);
   if (measurementTimer) clearTimeout(measurementTimer);
+  if (lifetimeTimer) clearTimeout(lifetimeTimer);
   if (profileTimer) clearTimeout(profileTimer);
   workoutTimer = null;
   historyTimer = null;
   measurementTimer = null;
+  lifetimeTimer = null;
   profileTimer = null;
   pendingWorkouts.clear();
   pendingHistory.clear();
   pendingMeasurements.clear();
+  pendingLifetime.clear();
   pendingProfile = null;
   activeUid = null;
   activeDb = null;

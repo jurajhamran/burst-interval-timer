@@ -233,6 +233,85 @@ test.describe("profile", () => {
     );
   });
 
+  test("sets a target weight and tracks progress toward it", async ({
+    page,
+  }) => {
+    await suppressSignInPrompt(page);
+    await page.goto("/#/profile");
+
+    await page.getByLabel("Weight (kg)").fill("80");
+    await page.getByRole("button", { name: "Save weight" }).click();
+
+    const target = page.getByTestId("target-weight");
+    await expect(target).toContainText("Set target weight");
+
+    await page.getByRole("combobox", { name: "Goal" }).click();
+    await page.getByRole("option", { name: /^Cutting/ }).click();
+
+    await target.click();
+    await page.getByLabel("Target (kg)").fill("75");
+    await page.getByRole("button", { name: "Save target" }).click();
+
+    await expect(target).toContainText("Target 75.0 kg");
+    await expect(target).toContainText("5.0 kg to go");
+
+    await page.getByLabel("Weight (kg)").fill("74.8");
+    await page.getByRole("button", { name: "Save weight" }).click();
+    await expect(target).toContainText("Goal reached");
+
+    await page.reload();
+    await expect(page.getByTestId("target-weight")).toContainText(
+      "Target 75.0 kg",
+    );
+
+    await page.getByTestId("target-weight").click();
+    await page.getByRole("button", { name: "Remove", exact: true }).click();
+    await expect(page.getByTestId("target-weight")).toContainText(
+      "Set target weight",
+    );
+  });
+
+  test("shows the target weight in the selected units", async ({ page }) => {
+    await suppressSignInPrompt(page);
+    await page.goto("/#/profile");
+
+    await page.getByLabel("Weight (kg)").fill("80");
+    await page.getByRole("button", { name: "Save weight" }).click();
+    await page.getByTestId("target-weight").click();
+    await page.getByLabel("Target (kg)").fill("75");
+    await page.getByRole("button", { name: "Save target" }).click();
+
+    await page.goto("/#/settings");
+    await page.getByRole("button", { name: "Imperial (lb / ft)" }).click();
+
+    await page.goto("/#/profile");
+    const target = page.getByTestId("target-weight");
+    await expect(target).toContainText("Target 165.3 lb");
+    await expect(target).toContainText("11.0 lb to go");
+  });
+
+  test("keeps lifetime totals after history is cleared", async ({ page }) => {
+    await suppressSignInPrompt(page);
+    await seedHistory(page, historyEntries);
+    await page.goto("/#/profile");
+
+    const sessions = page.getByTestId("lifetime-sessions");
+    const time = page.getByTestId("lifetime-time");
+    await expect(sessions).toHaveText("2");
+    await expect(time).toHaveText("21:00");
+
+    await page.getByRole("tab", { name: "Sessions" }).click();
+    await page.getByRole("button", { name: "Clear history" }).click();
+    await page.getByRole("button", { name: "Clear", exact: true }).click();
+
+    await expect(sessions).toHaveText("2");
+    await expect(time).toHaveText("21:00");
+
+    await page.reload();
+    await expect(page.getByTestId("lifetime-sessions")).toHaveText("2");
+    await expect(page.getByTestId("lifetime-time")).toHaveText("21:00");
+  });
+
   test("shows BMI only when height and weight are available", async ({
     page,
   }) => {
