@@ -365,18 +365,19 @@ confirmation. `durationSeconds` is the **planned** total, not elapsed wall-clock
 
 `features/history/charts.ts` (pure, unit-tested):
 
-- `getVolume(entries, range, now)` -> `{ points, granularity, rangeLabel, rangeTitle }`,
-  **zero-filled**, oldest first. `range` is `7 | 14 | 30 | "all"`. Days are built by
-  decrementing a `Date` with `setDate`, which is DST-safe. Tick label is weekday for <= 7
-  days, `Mon D` for longer ranges.
-- "All time" starts at the earliest recorded session. Up to `WEEKLY_THRESHOLD_DAYS` (90) it
-  uses daily buckets; beyond that it switches to weekly buckets so a years-long history does
-  not become invisible 1px bars. The caption states the granularity.
+- `getVolume(entries, range, now)` -> `{ points, granularity, rangeLabel, rangeTitle,
+  comparisonLabel }`, **zero-filled**, oldest first. `range` is `7 | 14 | 30 | 90 | 365`
+  (days). Buckets are built by incrementing a `Date` with `setDate`, which is DST-safe. The
+  bucket size follows the range: `day` up to 14 days, `week` up to 90, and calendar `month`
+  for 365. Tick labels are weekday for 7 days, `Mon D` for daily/weekly ranges, and the short
+  month name for the year view. The oldest weekly bucket starts at the window edge, so a
+  partial first/last bucket is normal.
 - `getWorkoutBreakdown(entries, limit = 5)` -> grouped by workout name, sorted by seconds
   then sessions, remainder folded into one `"Other"` slice. Always all-time, independent of
   the volume range.
 - `getRangeDelta(entries, days, now)` -> the last `days` days vs the `days` before them,
-  matching the selected range. Not shown for "All time" (nothing precedes it).
+  matching the selected range. The current/previous windows are always equal length. Every
+  range shows a comparison (7/14/30 days, 3/12 months).
 
 `features/history/components/HistoryCharts.tsx` renders both charts with Recharts and is
 **lazy-loaded** from `TrainingSection` (used by `ProfilePage`) so the library stays out of
@@ -402,8 +403,9 @@ Chart rendering rules that matter:
   long workout names onto two lines.
 - Each chart is a `<section aria-label="...">` (maps to `role="region"`) containing a
   `<figure>` with an `sr-only` `<figcaption>` that summarizes the data for screen readers.
-- The volume card header has a `RangeMenu` dropdown (`7d` / `14d` / `30d` / `All`), defaulting
-  to 7 days. Items are `role="menuitemradio"`; E2E selects them by name, not by index.
+- The volume card header has a `RangeMenu` dropdown (`7d` / `14d` / `30d` / `3m` / `1y`),
+  defaulting to 7 days. Items are `role="menuitemradio"`; E2E selects them by name, not by
+  index.
 - When the selected range has no sessions, the chart is replaced by a short text message
   rather than an empty plot.
 - Chart data is derived from `HistoryEntry` only, so no per-phase/intensity analysis is

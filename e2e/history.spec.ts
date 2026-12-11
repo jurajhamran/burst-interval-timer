@@ -69,18 +69,30 @@ test.describe("history", () => {
 
     await expect(volumeSummary).toContainText("last 30 days");
     await expect(volumeSummary).toContainText("51m across 4 sessions");
-    await expect(bars).toHaveCount(4);
+    await expect(volume).toContainText("no data for the previous 30 days");
+    // 30 days now groups into weekly buckets instead of 30 thin bars.
+    await expect(bars).toHaveCount(3);
 
-    // All time covers the full history and drops the previous-period delta.
     await page.getByRole("button", { name: "Chart range: Last 30 days" }).click();
-    await page.getByRole("menuitemradio", { name: "All time" }).click();
+    await page.getByRole("menuitemradio", { name: "Last 3 months" }).click();
 
     await expect(
-      page.getByRole("button", { name: "Chart range: All time" }),
+      page.getByRole("button", { name: "Chart range: Last 3 months" }),
     ).toBeVisible();
-    await expect(volumeSummary).toContainText("all time");
+    await expect(volumeSummary).toContainText("last 3 months");
     await expect(volumeSummary).toContainText("51m across 4 sessions");
-    await expect(page.getByText("vs previous 7 days")).toHaveCount(0);
+    await expect(volume).toContainText("no data for the previous 3 months");
+    await expect(bars).toHaveCount(2);
+
+    await page.getByRole("button", { name: "Chart range: Last 3 months" }).click();
+    await page.getByRole("menuitemradio", { name: "Last 12 months" }).click();
+
+    await expect(
+      page.getByRole("button", { name: "Chart range: Last 12 months" }),
+    ).toBeVisible();
+    await expect(volumeSummary).toContainText("last 12 months");
+    await expect(volumeSummary).toContainText("51m across 4 sessions");
+    await expect(volume).toContainText("no data for the previous 12 months");
 
     await expect(
       breakdown.getByText("All time", { exact: true }),
