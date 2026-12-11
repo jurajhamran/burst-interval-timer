@@ -296,7 +296,9 @@ test.describe("profile", () => {
     await page.getByLabel("Height").fill("180");
     await page.getByLabel("Gender").click();
     await page.getByRole("option", { name: "Male", exact: true }).click();
-    await page.getByLabel("Age").fill("30");
+    const dateOfBirth = `${new Date().getFullYear() - 30}-01-01`;
+    await page.getByLabel("Date of birth").fill(dateOfBirth);
+    await expect(page.getByText("30 years old")).toBeVisible();
     await page.getByRole("button", { name: "Save body details" }).click();
 
     await expect(page.getByText("Body details updated")).toBeVisible();
@@ -311,7 +313,7 @@ test.describe("profile", () => {
 
     await details.click();
     await expect(page.getByLabel("Height")).toHaveValue("180");
-    await expect(page.getByLabel("Age")).toHaveValue("30");
+    await expect(page.getByLabel("Date of birth")).toHaveValue(dateOfBirth);
     await expect(page.getByLabel("Gender")).toContainText("Male");
 
     await details.click();
@@ -322,10 +324,12 @@ test.describe("profile", () => {
     await suppressSignInPrompt(page);
     await page.goto("/#/profile");
 
-    await page.getByLabel("Age").fill("5");
+    await page
+      .getByLabel("Date of birth")
+      .fill(`${new Date().getFullYear() - 10}-01-01`);
     await page.getByRole("button", { name: "Save body details" }).click();
 
-    await expect(page.getByText("Age must be at least 13")).toBeVisible();
+    await expect(page.getByText("You must be at least 13 years old.")).toBeVisible();
   });
 
   test("updates a single daily weight entry", async ({ page }) => {
@@ -354,7 +358,7 @@ test.describe("profile", () => {
     await suppressSignInPrompt(page);
     await page.goto("/#/profile");
 
-    await page.getByLabel("Date").click();
+    await page.getByLabel("Date", { exact: true }).click();
     const dayLabel = await page.evaluate(() =>
       new Date(Date.now() - 86_400_000).toLocaleDateString(),
     );
@@ -371,7 +375,7 @@ test.describe("profile", () => {
         year: "numeric",
       }).format(new Date(Date.now() - 86_400_000)),
     );
-    await expect(page.getByLabel("Date")).toHaveText(expected);
+    await expect(page.getByLabel("Date", { exact: true })).toHaveText(expected);
   });
 
   test("edits and deletes a weight entry from measurements", async ({

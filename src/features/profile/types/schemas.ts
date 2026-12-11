@@ -15,7 +15,7 @@ export type Units = z.infer<typeof UnitsSchema>;
 export const WeightGoalSchema = z.enum(["cut", "maintain", "bulk"]);
 export type WeightGoal = z.infer<typeof WeightGoalSchema>;
 
-const dateKeySchema = z
+export const dateKeySchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date in YYYY-MM-DD format")
   .refine((value) => {
@@ -84,17 +84,7 @@ export const UserProfileSchema = z.object({
     .nullable()
     .optional(),
   gender: GenderSchema.nullable().optional(),
-  age: z
-    .number()
-    .int()
-    .min(PROFILE_LIMITS.age.min, {
-      message: `Age must be at least ${PROFILE_LIMITS.age.min}`,
-    })
-    .max(PROFILE_LIMITS.age.max, {
-      message: `Age must be ${PROFILE_LIMITS.age.max} or less`,
-    })
-    .nullable()
-    .optional(),
+  dateOfBirth: dateKeySchema.nullable().optional(),
   goal: WeightGoalSchema.nullable().optional(),
   units: UnitsSchema.default(DEFAULT_UNITS),
   updatedAt: z.number().int().nonnegative().default(0),
@@ -104,7 +94,7 @@ export type UserProfile = z.infer<typeof UserProfileSchema>;
 export const BodyDetailsSchema = z.object({
   heightCm: UserProfileSchema.shape.heightCm,
   gender: UserProfileSchema.shape.gender,
-  age: UserProfileSchema.shape.age,
+  dateOfBirth: UserProfileSchema.shape.dateOfBirth,
   units: UnitsSchema,
 });
 export type BodyDetails = z.infer<typeof BodyDetailsSchema>;

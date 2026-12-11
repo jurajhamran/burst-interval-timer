@@ -48,7 +48,7 @@ function profile(patch: Partial<UserProfile>): UserProfile {
     photoURL: null,
     heightCm: null,
     gender: null,
-    age: null,
+    dateOfBirth: null,
     units: "metric",
     updatedAt: 0,
     ...patch,
@@ -139,7 +139,12 @@ describe("mergeProfile", () => {
 
   it("uses the newer profile and fills gaps from the older one", () => {
     const merged = mergeProfile(
-      profile({ displayName: "Local", heightCm: 180, age: 30, updatedAt: 10 }),
+      profile({
+        displayName: "Local",
+        heightCm: 180,
+        dateOfBirth: "1996-01-01",
+        updatedAt: 10,
+      }),
       {
         displayName: "Remote",
         email: null,
@@ -150,7 +155,7 @@ describe("mergeProfile", () => {
     );
     expect(merged.displayName).toBe("Remote");
     expect(merged.heightCm).toBe(180);
-    expect(merged.age).toBe(30);
+    expect(merged.dateOfBirth).toBe("1996-01-01");
     expect(merged.units).toBe("imperial");
     expect(merged.updatedAt).toBe(20);
   });

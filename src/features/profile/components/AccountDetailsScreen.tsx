@@ -4,6 +4,7 @@ import { GoogleIcon } from "@/components/icons/GoogleIcon";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
+import { Badge } from "@/components/ui/badge";
 import {
   Card,
   CardContent,
@@ -36,12 +37,30 @@ function syncLabel(status: SyncStatus): string {
   }
 }
 
-function SyncIcon({ status }: { status: SyncStatus }) {
-  if (status === "error") return <AlertTriangle className="size-3.5" />;
-  if (status === "offline" || status === "unavailable") {
-    return <CloudOff className="size-3.5" />;
+function syncShortLabel(status: SyncStatus): string {
+  switch (status) {
+    case "syncing":
+      return "Syncing…";
+    case "synced":
+      return "Synced";
+    case "offline":
+      return "Offline";
+    case "error":
+      return "Sync error";
+    case "unavailable":
+      return "Unavailable";
+    default:
+      return "Waiting to sync";
   }
-  return <Cloud className="size-3.5" />;
+}
+
+function SyncIcon({ status }: { status: SyncStatus }) {
+  const className = `size-3.5${status === "syncing" ? " animate-pulse" : ""}`;
+  if (status === "error") return <AlertTriangle className={className} />;
+  if (status === "offline" || status === "unavailable") {
+    return <CloudOff className={className} />;
+  }
+  return <Cloud className={className} />;
 }
 
 export function AccountDetailsScreen() {
@@ -96,19 +115,26 @@ export function AccountDetailsScreen() {
                     back them up and sync across devices.
                   </p>
                 )}
+                {signedIn && (
+                  <Badge
+                    variant={syncStatus === "error" ? "destructive" : "secondary"}
+                    className="mt-1.5 gap-1.5"
+                    role="status"
+                    aria-live="polite"
+                    aria-label={syncLabel(syncStatus)}
+                    title={syncLabel(syncStatus)}
+                  >
+                    <SyncIcon status={syncStatus} />
+                    {syncShortLabel(syncStatus)}
+                  </Badge>
+                )}
               </div>
             </div>
 
-            {signedIn && (
-              <>
-                <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <SyncIcon status={syncStatus} />
-                  {syncLabel(syncStatus)}
-                </p>
-                {syncError && (
-                  <p className="text-xs text-destructive">{syncError}</p>
-                )}
-              </>
+            {signedIn && syncError && (
+              <p className="rounded-lg bg-destructive/10 px-2.5 py-2 text-xs text-destructive">
+                {syncError}
+              </p>
             )}
 
             {authError && (

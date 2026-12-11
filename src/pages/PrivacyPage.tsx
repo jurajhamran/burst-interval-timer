@@ -31,7 +31,8 @@ export function PrivacyPage() {
             rounds.
           </li>
           <li>
-            Profile details you enter, such as display name, height, gender, age,
+            Profile details you enter, such as display name, height, gender,
+            date of birth,
             fitness goal and preferred units.
           </li>
           <li>Daily weight entries.</li>
