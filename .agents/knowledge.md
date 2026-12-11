@@ -406,6 +406,8 @@ Chart rendering rules that matter:
 - The volume card header has a `RangeMenu` dropdown (`7d` / `14d` / `30d` / `3m` / `1y`),
   defaulting to 7 days. Items are `role="menuitemradio"`; E2E selects them by name, not by
   index.
+- Tooltips use `formatDurationLong` from `lib/format`: `m:ss` under an hour and `h m` form
+  above it, so a long bucket reads `1h 34m` instead of `94:30`.
 - When the selected range has no sessions, the chart is replaced by a short text message
   rather than an empty plot.
 - Chart data is derived from `HistoryEntry` only, so no per-phase/intensity analysis is

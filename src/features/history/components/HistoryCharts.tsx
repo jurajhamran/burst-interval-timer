@@ -18,6 +18,7 @@ import {
   type VolumeRange,
   type WorkoutSlice,
 } from "../charts";
+import { formatDurationLong } from "@/lib/format";
 import type { HistoryEntry } from "../types/types";
 
 const VOLUME_HEIGHT = 176;
@@ -38,12 +39,6 @@ function formatSecondsShort(seconds: number): string {
   const hours = Math.floor(totalMinutes / 60);
   const minutes = totalMinutes % 60;
   return minutes === 0 ? `${hours}h` : `${hours}h ${minutes}m`;
-}
-
-function formatSecondsExact(seconds: number): string {
-  const m = Math.floor(seconds / 60);
-  const s = Math.round(seconds % 60);
-  return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
 function sessionLabel(count: number): string {
@@ -174,7 +169,7 @@ function VolumeTooltip({
     <div className="rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs shadow-lg">
       <p className="font-medium text-fg">{bucket.fullLabel}</p>
       <p className="text-muted-foreground">
-        {formatSecondsExact(bucket.seconds)} · {sessionLabel(bucket.sessions)}
+        {formatDurationLong(bucket.seconds)} · {sessionLabel(bucket.sessions)}
       </p>
     </div>
   );
@@ -194,7 +189,7 @@ function WorkoutTooltip({
     <div className="rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs shadow-lg">
       <p className="font-medium text-fg">{slice.name}</p>
       <p className="text-muted-foreground">
-        {formatSecondsExact(slice.seconds)} · {sessionLabel(slice.sessions)}
+        {formatDurationLong(slice.seconds)} · {sessionLabel(slice.sessions)}
       </p>
     </div>
   );
