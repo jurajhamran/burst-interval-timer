@@ -17,6 +17,7 @@ import { diffByDate, diffById } from "./diff";
 import {
   deleteHistoryEntry,
   deleteMeasurement,
+  deleteTombstone,
   deleteWorkout,
   fetchCloudData,
   subscribeCloudData,
@@ -25,10 +26,18 @@ import {
   writeMeasurement,
   writeMergedData,
   writeProfile,
+  writeTombstone,
   writeWorkout,
 } from "./firestore";
 import { mergeSnapshot, type SyncSnapshot } from "./merge";
 import { useSyncStore } from "./store";
+import { useTombstoneStore } from "./tombstoneStore";
+import {
+  diffTombstones,
+  tombstoneKey,
+  type Tombstone,
+  type TombstoneKey,
+} from "./tombstones";
 
 let activeUid: string | null = null;
 let activeDb: Firestore | null = null;
@@ -40,12 +49,14 @@ const pendingWorkouts = new Map<string, Workout | null>();
 const pendingHistory = new Map<string, HistoryEntry | null>();
 const pendingMeasurements = new Map<string, WeightEntry | null>();
 const pendingLifetime = new Map<string, LifetimeRecord>();
+const pendingTombstones = new Map<string, Tombstone | null>();
 let pendingProfile: UserProfile | null = null;
 
 let workoutTimer: ReturnType<typeof setTimeout> | null = null;
 let historyTimer: ReturnType<typeof setTimeout> | null = null;
 let measurementTimer: ReturnType<typeof setTimeout> | null = null;
 let lifetimeTimer: ReturnType<typeof setTimeout> | null = null;
+let tombstoneTimer: ReturnType<typeof setTimeout> | null = null;
 let profileTimer: ReturnType<typeof setTimeout> | null = null;
 
 /**
@@ -70,6 +81,7 @@ function localSnapshot(): SyncSnapshot {
     history: useHistoryStore.getState().entries,
     measurements: useProfileStore.getState().measurements,
     lifetime: useLifetimeStore.getState().devices,
+    tombstones: useTombstoneStore.getState().records,
   };
 }
 
@@ -81,6 +93,7 @@ function applySnapshot(snapshot: SyncSnapshot): void {
     useProfileStore.getState().applyProfile(snapshot.profile);
     useProfileStore.getState().applyMeasurements(snapshot.measurements);
     useLifetimeStore.getState().applyDevices(snapshot.lifetime);
+    useTombstoneStore.getState().applyTombstones(snapshot.tombstones);
   } finally {
     applyingRemote = false;
   }
@@ -126,6 +139,9 @@ function queueWorkoutDelete(id: string): void {
     workoutTimer = null;
     void track(flushWorkouts());
   });
+  useTombstoneStore
+    .getState()
+    .addTombstones([{ kind: "workout", id, deletedAt: Date.now() }]);
 }
 
 async function flushWorkouts(): Promise<void> {
@@ -159,6 +175,9 @@ function queueHistoryDelete(id: string): void {
     historyTimer = null;
     void track(flushHistory());
   });
+  useTombstoneStore
+    .getState()
+    .addTombstones([{ kind: "history", id, deletedAt: Date.now() }]);
 }
 
 async function flushHistory(): Promise<void> {
@@ -192,6 +211,9 @@ function queueMeasurementDelete(date: string): void {
     measurementTimer = null;
     void track(flushMeasurements());
   });
+  useTombstoneStore
+    .getState()
+    .addTombstones([{ kind: "measurement", id: date, deletedAt: Date.now() }]);
 }
 
 async function flushMeasurements(): Promise<void> {
@@ -228,6 +250,39 @@ async function flushLifetime(): Promise<void> {
   try {
     for (const record of records) {
       await writeLifetimeRecord(db, uid, record);
+    }
+    markSynced();
+  } catch (error) {
+    handleSyncError(error);
+  }
+}
+
+function queueTombstone(tombstone: Tombstone): void {
+  pendingTombstones.set(tombstoneKey(tombstone), tombstone);
+  tombstoneTimer = schedule(tombstoneTimer, () => {
+    tombstoneTimer = null;
+    void track(flushTombstones());
+  });
+}
+
+function queueTombstoneDelete(tombstone: Tombstone): void {
+  pendingTombstones.set(tombstoneKey(tombstone), null);
+  tombstoneTimer = schedule(tombstoneTimer, () => {
+    tombstoneTimer = null;
+    void track(flushTombstones());
+  });
+}
+
+async function flushTombstones(): Promise<void> {
+  const db = activeDb;
+  const uid = activeUid;
+  if (!db || !uid) return;
+  const entries = [...pendingTombstones.entries()];
+  pendingTombstones.clear();
+  try {
+    for (const [key, tombstone] of entries) {
+      if (tombstone) await writeTombstone(db, uid, tombstone);
+      else await deleteTombstone(db, uid, key);
     }
     markSynced();
   } catch (error) {
@@ -298,7 +353,24 @@ function subscribeLocalStores(): (() => void)[] {
     }
   });
 
-  return [unsubWorkouts, unsubHistory, unsubProfile, unsubLifetime];
+  const unsubTombstones = useTombstoneStore.subscribe((state, previous) => {
+    if (applyingRemote || state.records === previous.records) return;
+    const diff = diffTombstones(previous.records, state.records);
+    for (const tombstone of [...diff.added, ...diff.updated]) {
+      queueTombstone(tombstone);
+    }
+    for (const tombstone of diff.removed) {
+      queueTombstoneDelete(tombstone);
+    }
+  });
+
+  return [
+    unsubWorkouts,
+    unsubHistory,
+    unsubProfile,
+    unsubLifetime,
+    unsubTombstones,
+  ];
 }
 
 function cloudHandlers() {
@@ -444,6 +516,86 @@ function cloudHandlers() {
         queueLifetime(merged);
       }
     },
+    onTombstone: (tombstone: Tombstone) => {
+      if (tombstone.kind === "workout") {
+        const existing = useWorkoutsStore
+          .getState()
+          .workouts.find((workout) => workout.id === tombstone.id);
+        applyingRemote = true;
+        try {
+          if (existing && (existing.updatedAt ?? 0) > tombstone.deletedAt) {
+            useTombstoneStore.getState().removeTombstonesFor([tombstone]);
+            queueTombstoneDelete(tombstone);
+            queueWorkout(existing);
+          } else {
+            useTombstoneStore.getState().applyTombstones([tombstone]);
+            if (existing) {
+              useWorkoutsStore.setState({
+                workouts: useWorkoutsStore
+                  .getState()
+                  .workouts.filter((workout) => workout.id !== tombstone.id),
+              });
+            }
+          }
+        } finally {
+          applyingRemote = false;
+        }
+        return;
+      }
+
+      if (tombstone.kind === "history") {
+        const existing = useHistoryStore
+          .getState()
+          .entries.find((entry) => entry.id === tombstone.id);
+        applyingRemote = true;
+        try {
+          if (existing && existing.completedAt > tombstone.deletedAt) {
+            useTombstoneStore.getState().removeTombstonesFor([tombstone]);
+            queueTombstoneDelete(tombstone);
+            queueHistory(existing);
+          } else {
+            useTombstoneStore.getState().applyTombstones([tombstone]);
+            if (existing) {
+              useHistoryStore.setState({
+                entries: useHistoryStore
+                  .getState()
+                  .entries.filter((entry) => entry.id !== tombstone.id),
+              });
+            }
+          }
+        } finally {
+          applyingRemote = false;
+        }
+        return;
+      }
+
+      const existing = useProfileStore
+        .getState()
+        .measurements.find((entry) => entry.date === tombstone.id);
+      applyingRemote = true;
+      try {
+        if (existing && existing.updatedAt > tombstone.deletedAt) {
+          useTombstoneStore.getState().removeTombstonesFor([tombstone]);
+          queueTombstoneDelete(tombstone);
+          queueMeasurement(existing);
+        } else {
+          useTombstoneStore.getState().applyTombstones([tombstone]);
+          if (existing) {
+            useProfileStore.getState().deleteMeasurement(tombstone.id);
+          }
+        }
+      } finally {
+        applyingRemote = false;
+      }
+    },
+    onTombstoneRemoved: (key: TombstoneKey) => {
+      applyingRemote = true;
+      try {
+        useTombstoneStore.getState().removeTombstonesFor([key]);
+      } finally {
+        applyingRemote = false;
+      }
+    },
     onError: handleSyncError,
   };
 }
@@ -469,6 +621,7 @@ async function runStartSync(uid: string): Promise<void> {
     const remote = await fetchCloudData(client.db, uid);
     if (activeUid !== uid) return;
 
+    useTombstoneStore.getState().prune();
     const local = localSnapshot();
     const merged = mergeSnapshot(local, remote);
     applySnapshot(merged);
@@ -500,16 +653,19 @@ function stopSyncInternal(): void {
   if (historyTimer) clearTimeout(historyTimer);
   if (measurementTimer) clearTimeout(measurementTimer);
   if (lifetimeTimer) clearTimeout(lifetimeTimer);
+  if (tombstoneTimer) clearTimeout(tombstoneTimer);
   if (profileTimer) clearTimeout(profileTimer);
   workoutTimer = null;
   historyTimer = null;
   measurementTimer = null;
   lifetimeTimer = null;
+  tombstoneTimer = null;
   profileTimer = null;
   pendingWorkouts.clear();
   pendingHistory.clear();
   pendingMeasurements.clear();
   pendingLifetime.clear();
+  pendingTombstones.clear();
   pendingProfile = null;
   activeUid = null;
   activeDb = null;

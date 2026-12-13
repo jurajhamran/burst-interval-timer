@@ -24,10 +24,51 @@ import { useWorkoutsStore } from "@/features/workouts/store";
 import { useHistoryStore } from "@/features/history/store";
 import { useAuthStore } from "@/features/auth/store";
 import { useProfileStore } from "@/features/profile/store";
+import { useLifetimeStore } from "@/features/lifetime/store";
+import { useTombstoneStore } from "@/features/sync/tombstoneStore";
 import type { Units } from "@/features/profile/types/types";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import type { Workout } from "@/features/workouts/types/types";
-import type { HistoryEntry } from "@/features/history/types/types";
+
+function countLabel(count: number, singular: string, plural: string): string {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+
+function describeImport(
+  plan: ReturnType<typeof planImport> & { skipped: number },
+): string {
+  const parts: string[] = [];
+  if (plan.workoutsToAdd.length > 0) {
+    parts.push(countLabel(plan.workoutsToAdd.length, "workout", "workouts"));
+  }
+  if (plan.entriesToAdd.length > 0) {
+    parts.push(
+      countLabel(plan.entriesToAdd.length, "history entry", "history entries"),
+    );
+  }
+  if (plan.measurementsToApply.length > 0) {
+    parts.push(
+      countLabel(
+        plan.measurementsToApply.length,
+        "body measurement",
+        "body measurements",
+      ),
+    );
+  }
+  if (plan.lifetimeToApply.length > 0) {
+    parts.push("lifetime totals");
+  }
+  if (plan.profileToApply) parts.push("body details");
+  if (plan.settingsToApply) parts.push("training preferences");
+
+  const summary = `${parts.join(", ")} will be added.`;
+  const duplicates =
+    plan.duplicates > 0
+      ? ` ${plan.duplicates} already exist and will be skipped.`
+      : "";
+  const skipped =
+    plan.skipped > 0 ? ` ${plan.skipped} invalid items were ignored.` : "";
+  return `${summary}${duplicates}${skipped}`;
+}
 
 export function SettingsScreen() {
   const soundEnabled = useSettingsStore((s) => s.soundEnabled);
@@ -49,6 +90,9 @@ export function SettingsScreen() {
 
   const units = useProfileStore((s) => s.profile.units);
   const updateProfile = useProfileStore((s) => s.updateProfile);
+  const applyProfile = useProfileStore((s) => s.applyProfile);
+  const applyMeasurement = useProfileStore((s) => s.applyMeasurement);
+  const applyDevices = useLifetimeStore((s) => s.applyDevices);
 
   const authStatus = useAuthStore((s) => s.status);
   const signedIn = authStatus === "signedIn";
@@ -60,12 +104,9 @@ export function SettingsScreen() {
   const addWorkouts = useWorkoutsStore((s) => s.addWorkouts);
   const addEntries = useHistoryStore((s) => s.addEntries);
 
-  const [pendingImport, setPendingImport] = useState<{
-    workoutsToAdd: Workout[];
-    entriesToAdd: HistoryEntry[];
-    duplicates: number;
-    skipped: number;
-  } | null>(null);
+  const [pendingImport, setPendingImport] = useState<
+    (ReturnType<typeof planImport> & { skipped: number }) | null
+  >(null);
   const [importConfirmOpen, setImportConfirmOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -85,15 +126,30 @@ export function SettingsScreen() {
       if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
+    const profileState = useProfileStore.getState();
     const existing = {
       workouts: useWorkoutsStore.getState().workouts,
       history: useHistoryStore.getState().entries,
+      profile: profileState.profile,
+      measurements: profileState.measurements,
+      lifetime: useLifetimeStore.getState().devices,
     };
     const plan = planImport(existing, {
       workouts: result.workouts,
       history: result.history,
+      profile: result.profile,
+      measurements: result.measurements,
+      lifetime: result.lifetime,
+      settings: result.settings,
     });
-    if (plan.workoutsToAdd.length === 0 && plan.entriesToAdd.length === 0) {
+    const hasChanges =
+      plan.workoutsToAdd.length > 0 ||
+      plan.entriesToAdd.length > 0 ||
+      plan.measurementsToApply.length > 0 ||
+      plan.lifetimeToApply.length > 0 ||
+      plan.profileToApply !== null ||
+      plan.settingsToApply !== null;
+    if (!hasChanges) {
       toast.info("Nothing new to import");
     } else {
       setPendingImport({ ...plan, skipped: result.skipped });
@@ -106,6 +162,37 @@ export function SettingsScreen() {
     if (!pendingImport) return;
     addWorkouts(pendingImport.workoutsToAdd);
     addEntries(pendingImport.entriesToAdd);
+    for (const entry of pendingImport.measurementsToApply) {
+      applyMeasurement(entry);
+    }
+    if (pendingImport.lifetimeToApply.length > 0) {
+      applyDevices(pendingImport.lifetimeToApply);
+    }
+    if (pendingImport.profileToApply) {
+      applyProfile(pendingImport.profileToApply);
+    }
+    if (pendingImport.settingsToApply) {
+      const settings = pendingImport.settingsToApply;
+      setSoundEnabled(settings.soundEnabled);
+      setCountdownSoundEnabled(settings.countdownSoundEnabled);
+      setVolume(settings.volume);
+      setVibrationEnabled(settings.vibrationEnabled);
+      setConfettiEnabled(settings.confettiEnabled);
+    }
+    useTombstoneStore.getState().removeTombstonesFor([
+      ...pendingImport.workoutsToAdd.map((workout) => ({
+        kind: "workout" as const,
+        id: workout.id,
+      })),
+      ...pendingImport.entriesToAdd.map((entry) => ({
+        kind: "history" as const,
+        id: entry.id,
+      })),
+      ...pendingImport.measurementsToApply.map((entry) => ({
+        kind: "measurement" as const,
+        id: entry.date,
+      })),
+    ]);
     const count = pendingImport.workoutsToAdd.length;
     toast.success(
       count > 0
@@ -302,8 +389,8 @@ export function SettingsScreen() {
             <div className="mt-2 flex items-start gap-2 rounded-xl bg-work/10 p-3 text-sm text-work">
               <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
               <p>
-                Your workouts and history live only on this device. Export a
-                backup to keep them safe.
+                Your data lives only on this device. Export a backup to keep
+                them safe.
               </p>
             </div>
           )}
@@ -421,15 +508,7 @@ export function SettingsScreen() {
         open={importConfirmOpen}
         title="Import backup?"
         description={
-          pendingImport
-            ? `${pendingImport.workoutsToAdd.length} workouts and ${pendingImport.entriesToAdd.length} history entries will be added.` +
-              (pendingImport.duplicates > 0
-                ? ` ${pendingImport.duplicates} already exist and will be skipped.`
-                : "") +
-              (pendingImport.skipped > 0
-                ? ` ${pendingImport.skipped} invalid items were ignored.`
-                : "")
-            : ""
+          pendingImport ? describeImport(pendingImport) : ""
         }
         confirmLabel="Import"
         onConfirm={confirmImport}

@@ -7,6 +7,11 @@ import type {
 } from "@/features/profile/types/types";
 import type { Workout } from "@/features/workouts/types/types";
 import { sortMeasurements } from "@/features/profile/measurements";
+import {
+  mergeTombstones,
+  resolveTombstones,
+  type Tombstone,
+} from "./tombstones";
 
 export interface SyncSnapshot {
   profile: UserProfile;
@@ -14,6 +19,7 @@ export interface SyncSnapshot {
   history: HistoryEntry[];
   measurements: WeightEntry[];
   lifetime: LifetimeRecord[];
+  tombstones: Tombstone[];
 }
 
 function newerProfile(local: UserProfile, remote: UserProfile): UserProfile {
@@ -117,11 +123,62 @@ export function mergeSnapshot(
   local: SyncSnapshot,
   remote: Omit<SyncSnapshot, "profile"> & { profile: UserProfile | null },
 ): SyncSnapshot {
+  const tombstones = mergeTombstones(local.tombstones, remote.tombstones);
+
+  const localWorkouts = resolveTombstones(
+    local.workouts,
+    tombstones,
+    "workout",
+    (workout) => workout.id,
+    (workout) => workout.updatedAt ?? 0,
+  );
+  const remoteWorkouts = resolveTombstones(
+    remote.workouts,
+    localWorkouts.tombstones,
+    "workout",
+    (workout) => workout.id,
+    (workout) => workout.updatedAt ?? 0,
+  );
+
+  const localHistory = resolveTombstones(
+    local.history,
+    remoteWorkouts.tombstones,
+    "history",
+    (entry) => entry.id,
+    (entry) => entry.completedAt,
+  );
+  const remoteHistory = resolveTombstones(
+    remote.history,
+    localHistory.tombstones,
+    "history",
+    (entry) => entry.id,
+    (entry) => entry.completedAt,
+  );
+
+  const localMeasurements = resolveTombstones(
+    local.measurements,
+    remoteHistory.tombstones,
+    "measurement",
+    (entry) => entry.date,
+    (entry) => entry.updatedAt,
+  );
+  const remoteMeasurements = resolveTombstones(
+    remote.measurements,
+    localMeasurements.tombstones,
+    "measurement",
+    (entry) => entry.date,
+    (entry) => entry.updatedAt,
+  );
+
   return {
     profile: mergeProfile(local.profile, remote.profile),
-    workouts: mergeWorkouts(local.workouts, remote.workouts),
-    history: mergeHistory(local.history, remote.history),
-    measurements: mergeMeasurements(local.measurements, remote.measurements),
+    workouts: mergeWorkouts(localWorkouts.items, remoteWorkouts.items),
+    history: mergeHistory(localHistory.items, remoteHistory.items),
+    measurements: mergeMeasurements(
+      localMeasurements.items,
+      remoteMeasurements.items,
+    ),
     lifetime: mergeLifetimeRecords(local.lifetime, remote.lifetime),
+    tombstones: remoteMeasurements.tombstones,
   };
 }

@@ -1,11 +1,37 @@
 import { useWorkoutsStore } from "@/features/workouts/store";
 import { useHistoryStore } from "@/features/history/store";
+import { useProfileStore } from "@/features/profile/store";
+import { useLifetimeStore } from "@/features/lifetime/store";
+import { useSettingsStore } from "@/features/settings/store";
 import { buildBackup, parseBackup, backupFileName } from "./backup";
 
 export async function exportBackup(): Promise<boolean> {
   const workouts = useWorkoutsStore.getState().workouts;
   const history = useHistoryStore.getState().entries;
-  const data = buildBackup(workouts, history);
+  const { profile, measurements } = useProfileStore.getState();
+  const lifetime = useLifetimeStore.getState().devices;
+  const {
+    soundEnabled,
+    countdownSoundEnabled,
+    volume,
+    vibrationEnabled,
+    confettiEnabled,
+  } = useSettingsStore.getState();
+
+  const data = buildBackup({
+    workouts,
+    history,
+    profile,
+    measurements,
+    lifetime,
+    settings: {
+      soundEnabled,
+      countdownSoundEnabled,
+      volume,
+      vibrationEnabled,
+      confettiEnabled,
+    },
+  });
   const file = new File([JSON.stringify(data, null, 2)], backupFileName(), {
     type: "application/json",
   });

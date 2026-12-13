@@ -15,6 +15,13 @@ import type { Workout } from "@/features/workouts/types/types";
 import { normalizeWorkout } from "@/features/workouts/store";
 import type { SyncSnapshot } from "./merge";
 import { diffByDate, diffById } from "./diff";
+import {
+  diffTombstones,
+  normalizeTombstone,
+  parseTombstoneDocId,
+  tombstoneDocId,
+  type Tombstone,
+} from "./tombstones";
 
 export interface CloudData {
   profile: UserProfile | null;
@@ -22,12 +29,14 @@ export interface CloudData {
   history: HistoryEntry[];
   measurements: WeightEntry[];
   lifetime: LifetimeRecord[];
+  tombstones: Tombstone[];
 }
 
 const WORKOUTS = "workouts";
 const HISTORY = "history";
 const MEASUREMENTS = "measurements";
 const LIFETIME = "lifetime";
+const TOMBSTONES = "tombstones";
 
 /** Firestore rejects `undefined` field values, so remove them recursively. */
 function stripUndefined<T>(value: T): T {
@@ -52,14 +61,21 @@ export async function fetchCloudData(
     "firebase/firestore"
   );
 
-  const [profileSnap, workoutsSnap, historySnap, measurementsSnap, lifetimeSnap] =
-    await Promise.all([
-      getDoc(doc(db, "users", uid)),
-      getDocs(collection(db, "users", uid, WORKOUTS)),
-      getDocs(collection(db, "users", uid, HISTORY)),
-      getDocs(collection(db, "users", uid, MEASUREMENTS)),
-      getDocs(collection(db, "users", uid, LIFETIME)),
-    ]);
+  const [
+    profileSnap,
+    workoutsSnap,
+    historySnap,
+    measurementsSnap,
+    lifetimeSnap,
+    tombstonesSnap,
+  ] = await Promise.all([
+    getDoc(doc(db, "users", uid)),
+    getDocs(collection(db, "users", uid, WORKOUTS)),
+    getDocs(collection(db, "users", uid, HISTORY)),
+    getDocs(collection(db, "users", uid, MEASUREMENTS)),
+    getDocs(collection(db, "users", uid, LIFETIME)),
+    getDocs(collection(db, "users", uid, TOMBSTONES)),
+  ]);
 
   const profileResult = profileSnap.exists()
     ? UserProfileSchema.safeParse(profileSnap.data())
@@ -95,12 +111,22 @@ export async function fetchCloudData(
     if (record) lifetime.push(record);
   }
 
+  const tombstones: Tombstone[] = [];
+  for (const item of tombstonesSnap.docs) {
+    const record = normalizeTombstone({
+      ...item.data(),
+      ...(parseTombstoneDocId(item.id) ?? {}),
+    });
+    if (record) tombstones.push(record);
+  }
+
   return {
     profile: profileResult?.success ? profileResult.data : null,
     workouts,
     history,
     measurements,
     lifetime,
+    tombstones,
   };
 }
 
@@ -117,7 +143,13 @@ export async function deleteAllUserData(
     "firebase/firestore"
   );
 
-  for (const name of [WORKOUTS, HISTORY, MEASUREMENTS, LIFETIME]) {
+  for (const name of [
+    WORKOUTS,
+    HISTORY,
+    MEASUREMENTS,
+    LIFETIME,
+    TOMBSTONES,
+  ]) {
     const snapshot = await getDocs(collection(db, "users", uid, name));
     let batch = writeBatch(db);
     let pending = 0;
@@ -173,6 +205,13 @@ export async function writeMergedData(
     if (count >= 450) await flush();
   };
 
+  const deleteDocument = async (path: string[]) => {
+    const [first, ...rest] = path;
+    batch.delete(doc(db, first, ...rest));
+    count += 1;
+    if (count >= 450) await flush();
+  };
+
   const profileChanged =
     !remote.profile ||
     JSON.stringify(remote.profile) !== JSON.stringify(merged.profile);
@@ -184,10 +223,16 @@ export async function writeMergedData(
   for (const workout of [...workoutDiff.added, ...workoutDiff.updated]) {
     await setDocument(["users", uid, WORKOUTS, workout.id], workout);
   }
+  for (const id of workoutDiff.removed) {
+    await deleteDocument(["users", uid, WORKOUTS, id]);
+  }
 
   const historyDiff = diffById(remote.history, merged.history);
   for (const entry of [...historyDiff.added, ...historyDiff.updated]) {
     await setDocument(["users", uid, HISTORY, entry.id], entry);
+  }
+  for (const id of historyDiff.removed) {
+    await deleteDocument(["users", uid, HISTORY, id]);
   }
 
   const measurementDiff = diffByDate(remote.measurements, merged.measurements);
@@ -200,10 +245,32 @@ export async function writeMergedData(
       entry,
     );
   }
+  for (const date of measurementDiff.removed) {
+    await deleteDocument(["users", uid, MEASUREMENTS, date]);
+  }
 
   const lifetimeDiff = diffById(remote.lifetime, merged.lifetime);
   for (const record of [...lifetimeDiff.added, ...lifetimeDiff.updated]) {
     await setDocument(["users", uid, LIFETIME, record.id], record);
+  }
+
+  const tombstoneDiff = diffTombstones(remote.tombstones, merged.tombstones);
+  for (const tombstone of [
+    ...tombstoneDiff.added,
+    ...tombstoneDiff.updated,
+  ]) {
+    await setDocument(
+      ["users", uid, TOMBSTONES, tombstoneDocId(tombstone)],
+      tombstone,
+    );
+  }
+  for (const tombstone of tombstoneDiff.removed) {
+    await deleteDocument([
+      "users",
+      uid,
+      TOMBSTONES,
+      tombstoneDocId(tombstone),
+    ]);
   }
 
   await flush();
@@ -289,6 +356,27 @@ export async function writeLifetimeRecord(
   await setDoc(doc(db, "users", uid, LIFETIME, record.id), record);
 }
 
+export async function writeTombstone(
+  db: Firestore,
+  uid: string,
+  tombstone: Tombstone,
+): Promise<void> {
+  const { doc, setDoc } = await import("firebase/firestore");
+  await setDoc(
+    doc(db, "users", uid, TOMBSTONES, tombstoneDocId(tombstone)),
+    tombstone,
+  );
+}
+
+export async function deleteTombstone(
+  db: Firestore,
+  uid: string,
+  key: string,
+): Promise<void> {
+  const { deleteDoc, doc } = await import("firebase/firestore");
+  await deleteDoc(doc(db, "users", uid, TOMBSTONES, key));
+}
+
 export interface CloudHandlers {
   onProfile: (profile: UserProfile) => void;
   onWorkout: (workout: Workout) => void;
@@ -298,6 +386,8 @@ export interface CloudHandlers {
   onMeasurement: (entry: WeightEntry) => void;
   onMeasurementRemoved: (date: string) => void;
   onLifetime: (record: LifetimeRecord) => void;
+  onTombstone: (tombstone: Tombstone) => void;
+  onTombstoneRemoved: (key: { kind: Tombstone["kind"]; id: string }) => void;
   onError: (error: unknown) => void;
 }
 
@@ -392,6 +482,27 @@ export async function subscribeCloudData(
             id: change.doc.id,
           });
           if (record) handlers.onLifetime(record);
+        }
+      },
+      handlers.onError,
+    ),
+  );
+
+  unsubscribers.push(
+    onSnapshot(
+      collection(db, "users", uid, TOMBSTONES),
+      (snapshot) => {
+        for (const change of snapshot.docChanges()) {
+          if (change.type === "removed") {
+            const key = parseTombstoneDocId(change.doc.id);
+            if (key) handlers.onTombstoneRemoved(key);
+            continue;
+          }
+          const tombstone = normalizeTombstone({
+            ...change.doc.data(),
+            ...(parseTombstoneDocId(change.doc.id) ?? {}),
+          });
+          if (tombstone) handlers.onTombstone(tombstone);
         }
       },
       handlers.onError,

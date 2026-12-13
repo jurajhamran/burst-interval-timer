@@ -3,7 +3,8 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     // A user can only read and write their own profile document and the
-    // workouts, history and measurements stored underneath it.
+    // workouts, history, measurements, lifetime counters and deletion
+    // tombstones stored underneath it.
     match /users/{userId}/{document=**} {
       allow read, write: if request.auth != null
                          && request.auth.uid == userId;

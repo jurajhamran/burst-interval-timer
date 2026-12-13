@@ -133,7 +133,8 @@ suite. A green `npm run test:run` alone is not enough.
    │  │                       BodySection, BodyDetailsCard, BmiIndicator, WeightCard,
    │  │                       WeightTrend, MeasurementsScreen), hooks/useSignInPrompt
    │  ├─ auth/                firebaseClient (lazy init), store, useAuthListener
-   │  ├─ sync/                engine, firestore, merge, diff, store
+   │  ├─ sync/                engine, firestore, merge, diff, tombstones,
+   │  │                       tombstoneStore, store
    │  ├─ settings/            store, types, SettingsScreen
    │  ├─ backup/              backup, io, lastBackup, types
    │  ├─ theme/               store, applyTheme, ThemeSwitcher, hooks/useThemeSync
@@ -144,7 +145,8 @@ suite. A green `npm run test:run` alone is not enough.
    └─ __tests__/              Vitest specs, mirrors feature folders + factories.ts
 ```
 
-There is **no** `src/app` directory (the README still mentions one; it is stale).
+There is **no** `src/app` directory; pages live in `src/pages` and routes are declared in
+`src/router.tsx`.
 
 ### Naming conventions
 
@@ -271,6 +273,7 @@ All stores use Zustand `persist` with `localStorage`. Storage keys keep the lega
 | `tabata-workouts` | `useWorkoutsStore` | 5 | `{ state: { workouts }, version: 5 }` |
 | `tabata-history` | `useHistoryStore` | 1 | `{ state: { entries }, version: 1 }` |
 | `tabata-lifetime` | `useLifetimeStore` | 1 | `{ state: { deviceId, devices }, version: 1 }` |
+| `tabata-tombstones` | `useTombstoneStore` | 1 | `{ state: { records }, version: 1 }`; deletion markers |
 | `tabata-settings` | `useSettingsStore` | 1 | sound, volume, vibration, confetti, lastBackupAt |
 | `tabata-theme` | `useThemeStore` | 0 (implicit) | `{ state: { theme } }` |
 | `tabata-profile` | `useProfileStore` | 2 | `{ state: { profile, measurements }, version: 2 }` |
@@ -373,8 +376,9 @@ confirmation. `durationSeconds` is the **planned** total, not elapsed wall-clock
   month name for the year view. The oldest weekly bucket starts at the window edge, so a
   partial first/last bucket is normal.
 - `getWorkoutBreakdown(entries, limit = 5)` -> grouped by workout name, sorted by seconds
-  then sessions, remainder folded into one `"Other"` slice. Always all-time, independent of
-  the volume range.
+  then sessions, remainder folded into one `"Other"` slice. Derived from the capped history
+  window, so the card is labelled **History**, not "All time"; independent of the volume
+  range. True all-time totals come from `tabata-lifetime`.
 - `getRangeDelta(entries, days, now)` -> the last `days` days vs the `days` before them,
   matching the selected range. The current/previous windows are always equal length. Every
   range shows a comparison (7/14/30 days, 3/12 months).
@@ -417,11 +421,19 @@ Chart rendering rules that matter:
 
 `features/backup/backup.ts` is pure:
 
-- `buildBackup(workouts, history)` -> `{ app: "tabata-timer", version: 1, exportedAt, ... }`.
+- `buildBackup(source, now)` -> `{ app: "tabata-timer", version: 2, exportedAt, workouts,
+  history, profile, measurements, lifetime, settings }`. `settings` contains only training
+  preferences (sound, countdown beeps, volume, vibration, confetti); theme and
+  `lastBackupAt` stay device-local.
 - `parseBackup(text)` validates the envelope, rejects newer versions, then normalizes every
-  workout and history entry, counting invalid ones as `skipped`.
+  section, counting invalid records as `skipped`. Missing optional sections (v1 backups)
+  come back as `null`/empty, so old files still import.
 - `planImport(existing, incoming)` dedupes by id. A workout whose id exists but whose content
   differs is imported as a copy with a new id and `" (imported)"` appended to its name.
+  Measurements merge by date with the newer `updatedAt` winning, lifetime counters merge by
+  max per device id, and an imported profile only applies when its `updatedAt` is newer.
+  Settings are applied when present. Import removes matching delete tombstones so an
+  explicit restore is not immediately deleted again.
 - `backupFileName()` -> `tabata-backup-YYYY-MM-DD.json`.
 
 `features/backup/io.ts` handles the browser side: on coarse pointers with `navigator.canShare`
@@ -498,8 +510,9 @@ Signing out clears the Firebase session and stops sync; local data is untouched.
 **Account deletion.** `features/auth/deleteAccount.ts` powers Profile → Delete account.
 The user must type `delete everything` in `DeleteAccountSection`, which then opens a Google
 popup to refresh the credential (needed for sensitive auth operations). `stopSync()` waits
-for in-flight Firestore writes, `deleteAllUserData()` empties the three subcollections
-before deleting `users/{uid}`, and only then is the Firebase Auth user removed. If deletion
+for in-flight Firestore writes, `deleteAllUserData()` empties every subcollection
+(workouts, history, measurements, lifetime, tombstones) before deleting `users/{uid}`, and
+only then is the Firebase Auth user removed. If deletion
 fails after cloud data was removed, sync restarts so locally held data is restored to
 Firestore. Local device data is deliberately left in place; the Google account itself is
 not affected.
@@ -588,6 +601,7 @@ users/{uid}/workouts/{workoutId}   Workout
 users/{uid}/history/{entryId}      HistoryEntry
 users/{uid}/measurements/{date}    WeightEntry (doc id = YYYY-MM-DD)
 users/{uid}/lifetime/{deviceId}    LifetimeRecord (doc id = device id)
+users/{uid}/tombstones/{kind:id}   deletion marker (kind, id, deletedAt)
 ```
 
 `firestore.rules` allows read/write only when `request.auth.uid == userId`. Deploy the
@@ -603,6 +617,12 @@ then subscribes to both Firestore and the local stores.
 - Lifetime: union by device id; each counter keeps its highest value (monotonic, so an
   increment is never lost and merging is idempotent). The merged record is queued back when
   local was ahead of the incoming document.
+- Tombstones: union by `kind:id`, newest `deletedAt` wins. A tombstone drops an item whose
+  timestamp is not newer (workouts/measurements use `updatedAt`, history uses
+  `completedAt`), and an edit made after the deletion wins and removes the tombstone. They
+  live in the local `tabata-tombstones` store and the `tombstones` subcollection, are
+  pruned after 90 days, and are written/deleted alongside the normal queue. This is what
+  stops a signed-out delete from being restored by union merge.
 - Profile: newer `updatedAt` wins, and the newer doc's explicit values override; missing
   (`undefined`) optional fields fall back to the older doc.
 - Local changes are diffed (`diff.ts`), queued and written through after a 400 ms debounce.
@@ -740,6 +760,10 @@ link, so sharing needs no backend, account or new dependency.
     (size caps + `WorkoutSchema`), mint a fresh id locally, and never reuse the sender's
     `id`/`updatedAt`. The token is also the duplicate fingerprint; changing the payload shape
     invalidates old links, so bump `SHARE_VERSION` if it ever changes.
+21. **Deletions need tombstones.** Synced deletions must go through the store diff path that
+    records a tombstone; otherwise union merge resurrects them on the next sign-in. A local
+    edit newer than the deletion wins and removes the tombstone. They are pruned after 90
+    days, so a device offline longer can still restore stale data (accepted edge).
 
 ---
 
@@ -755,10 +779,11 @@ link, so sharing needs no backend, account or new dependency.
 - `src/__tests__/factories.ts` holds shared builders; `charts.test.ts` and `stats.test.ts`
   use fixed `new Date(2026, 10, 10, 12).getTime()` timestamps.
 - Cover: engine phase building, timer store transitions, workout CRUD, validation, copy-name
-  rules, history stats/charts, lifetime counter store/merge, backup parse/plan, last-backup
-  formatting, profile/measurement schemas and conversions, derived age from date of birth,
-  target-weight progress, sync merge/diff, and the sign-in prompt policy. `signInPrompt.test.ts`
-  stubs `localStorage` with `vi.stubGlobal` because the environment is node.
+  rules, history stats/charts, lifetime counter store/merge, backup parse/plan (including
+  v1/v2 compatibility), deletion tombstones and their merge rules, last-backup formatting,
+  profile/measurement schemas and conversions, derived age from date of birth, target-weight
+  progress, sync merge/diff, and the sign-in prompt policy. `signInPrompt.test.ts` stubs
+  `localStorage` with `vi.stubGlobal` because the environment is node.
 
 ### E2E tests (Playwright)
 
@@ -813,22 +838,19 @@ Rules:
 - No route-level code splitting; only the charts and date-picker chunks plus the Firebase SDK
   are split. The main bundle is ~712 kB raw (~231 kB gzip), so `vite build` prints a >500 kB
   warning.
-- No lifetime counters (see invariant 3).
 - No resume-after-reload, no background notifications, no per-phase history data.
-- Cloud sync covers workouts, history, profile and body measurements; it does not sync
-  settings/theme (those stay device-local).
-- Google is the only auth provider; there is no email/password, account deletion, or
-  in-app "delete my cloud data" flow (users can delete documents from the Firebase console).
+- Cloud sync covers workouts, history, profile, body measurements, lifetime totals and
+  deletion tombstones; it does not sync settings/theme (those stay device-local).
+- Google is the only auth provider; there is no email/password sign-in.
 - The sync engine has no explicit offline queue: failed writes are dropped after the error
-  toast and only retried by later mutations or the next sign-in.
-- There are no deletion tombstones. Deleting a workout/history entry/measurement while signed
-  out is local-only; signing in merges the cloud copy back (union merge). Deleting while
-  signed in does propagate.
+  toast and only retried by later mutations or the next sign-in. Tombstones are persisted
+  locally, so deletions survive this and replay on the next sync.
+- Tombstones expire after 90 days. A device that stays offline longer than that can still
+  merge its stale copy back after reconnecting.
 - Workout sharing is link-only: no QR codes, short links, or paste-a-code entry point. Links
   grow with workout size, and an installed iOS PWA has separate storage from Safari, so a
   shared link may import into the browser copy of the app.
 - No dark/light screenshot regression tests; visual checks are manual.
-- `README.md` project structure still lists a non-existent `src/app`.
 
 ---
 

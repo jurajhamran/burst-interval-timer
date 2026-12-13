@@ -301,7 +301,7 @@ export default function HistoryCharts({ entries }: { entries: HistoryEntry[] }) 
         >
           <div className="flex items-baseline justify-between gap-3">
             <h2 className="text-sm font-semibold">Time by workout</h2>
-            <span className="text-xs text-muted-foreground">All time</span>
+            <span className="text-xs text-muted-foreground">History</span>
           </div>
 
           <figure className="mt-3">

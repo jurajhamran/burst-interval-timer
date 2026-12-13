@@ -95,7 +95,7 @@ test.describe("history", () => {
     await expect(volume).toContainText("no data for the previous 12 months");
 
     await expect(
-      breakdown.getByText("All time", { exact: true }),
+      breakdown.getByText("History", { exact: true }),
     ).toBeVisible();
     await expect(breakdown.locator("figcaption")).toContainText("Core Burner");
   });
