@@ -8,7 +8,7 @@ const REPOSITORY_URL = "https://github.com/jurajhamran/burst-interval-timer";
 
 export function PrivacyPage() {
   return (
-    <LegalPage title="Privacy" updated="December 8, 2026">
+    <LegalPage title="Privacy" updated="December 12, 2026">
       <Section title="The short version">
         <p>
           <strong className="font-medium text-fg">Burst is local-first.</strong>{" "}
@@ -32,13 +32,20 @@ export function PrivacyPage() {
           </li>
           <li>
             Profile details you enter, such as display name, height, gender,
-            date of birth,
-            fitness goal and preferred units.
+            date of birth, fitness goal, target weight and preferred units.
           </li>
           <li>Daily weight entries.</li>
           <li>
+            Lifetime training totals: number of sessions and planned training
+            time.
+          </li>
+          <li>
             Preferences such as theme, sound, volume, vibration and the date of
             your last backup.
+          </li>
+          <li>
+            Short-lived deletion markers so a deletion made on one device also
+            applies to your other devices.
           </li>
           <li>
             If you sign in, a Firebase session so you stay signed in between
@@ -76,8 +83,10 @@ export function PrivacyPage() {
       <Section title="Cloud sync">
         <p>
           Cloud sync is optional and only runs while you are signed in. It
-          uploads your workouts, workout history, profile and body details, and
-          weight entries to Cloud Firestore, a Google Firebase service.
+          uploads your workouts, workout history, profile and body details,
+          weight entries, and lifetime training totals to Cloud Firestore, a
+          Google Firebase service. It also stores deletion markers for up to 90
+          days so deletions reach your other devices.
         </p>
         <p>
           Your data is stored under your unique user ID. Firestore security rules
@@ -117,8 +126,9 @@ export function PrivacyPage() {
         <p>
           While signed in, you can delete your account from Profile → Delete
           account. This removes your Firebase sign-in and all synced data
-          (workouts, history, profile details and weight entries) from Firestore.
-          Data saved on this device stays; clear site data to remove it too.
+          (workouts, history, profile details, weight entries, lifetime totals
+          and deletion markers) from Firestore. Data saved on this device stays;
+          clear site data to remove it too.
         </p>
       </Section>
 

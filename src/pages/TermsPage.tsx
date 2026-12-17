@@ -8,7 +8,7 @@ const REPOSITORY_URL = "https://github.com/jurajhamran/burst-interval-timer";
 
 export function TermsPage() {
   return (
-    <LegalPage title="Terms of Service" updated="December 1, 2026">
+    <LegalPage title="Terms of Service" updated="December 12, 2026">
       <Section title="Agreement">
         <p>
           These terms govern your use of Burst, a free Tabata and interval timer.
@@ -49,10 +49,10 @@ export function TermsPage() {
 
       <Section title="Your content">
         <p>
-          You keep ownership of the workouts, history, profile details and weight
-          entries you create. You give Burst permission to store and transmit
-          that content only as needed to provide cloud sync and backups when you
-          are signed in.
+          You keep ownership of the workouts, history, profile details, weight
+          entries and lifetime training totals you create. You give Burst
+          permission to store and transmit that content only as needed to
+          provide cloud sync and backups when you are signed in.
         </p>
         <p>
           You are responsible for the content you enter and for making sure it
@@ -92,10 +92,10 @@ export function TermsPage() {
       <Section title="Account deletion">
         <p>
           Deleting your account removes your Firebase sign-in and all workouts,
-          history, profile details and weight entries stored in Firestore. Your
-          Google account itself is not deleted. Data saved on this device stays
-          until you delete it or clear your browser&apos;s site data. Deletion
-          cannot be undone.
+          history, profile details, weight entries, lifetime totals and deletion
+          markers stored in Firestore. Your Google account itself is not
+          deleted. Data saved on this device stays until you delete it or clear
+          your browser&apos;s site data. Deletion cannot be undone.
         </p>
       </Section>
 

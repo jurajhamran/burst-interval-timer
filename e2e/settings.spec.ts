@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 
 test.describe("settings", () => {
   test("countdown beeps toggle persists after reload", async ({ page }) => {
@@ -54,6 +55,24 @@ test.describe("settings", () => {
     expect(download.suggestedFilename()).toMatch(
       /^tabata-backup-\d{4}-\d{2}-\d{2}\.json$/,
     );
+    const path = await download.path();
+    expect(path).not.toBeNull();
+    const backup = JSON.parse(await readFile(path!, "utf8"));
+    expect(backup.app).toBe("tabata-timer");
+    expect(backup.version).toBe(2);
+    expect(Array.isArray(backup.workouts)).toBe(true);
+    expect(Array.isArray(backup.history)).toBe(true);
+    expect(Array.isArray(backup.measurements)).toBe(true);
+    expect(Array.isArray(backup.lifetime)).toBe(true);
+    expect(backup.profile).toMatchObject({ units: "metric" });
+    expect(backup.settings).toMatchObject({
+      soundEnabled: true,
+      countdownSoundEnabled: true,
+      volume: 0.8,
+      vibrationEnabled: true,
+      confettiEnabled: true,
+    });
+    expect(backup.settings.lastBackupAt).toBeUndefined();
     await expect(page.getByText("Last backup: Today")).toBeVisible();
     await expect(
       page.getByText(/Export a backup to keep them safe/i),

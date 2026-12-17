@@ -1,10 +1,25 @@
 import type { Workout } from "@/features/workouts/types/types";
 import type { HistoryEntry } from "@/features/history/types/types";
+import type {
+  UserProfile,
+  WeightEntry,
+} from "@/features/profile/types/types";
+import type { LifetimeRecord } from "@/features/lifetime/types/types";
 import { normalizeWorkout } from "@/features/workouts/store";
 import { appendNameSuffix } from "@/features/workouts/copyName";
 import { normalizeEntry } from "@/features/history/store";
+import { normalizeLifetimeRecord } from "@/features/lifetime/store";
+import {
+  UserProfileSchema,
+  WeightEntrySchema,
+} from "@/features/profile/types/types";
+import { mergeLifetimeRecords } from "@/features/lifetime/stats";
+import {
+  BackupSettingsSchema,
+  type BackupSettings,
+} from "./types/schemas";
 
-export const BACKUP_VERSION = 1;
+export const BACKUP_VERSION = 2;
 
 export interface BackupData {
   app: "tabata-timer";
@@ -12,25 +27,51 @@ export interface BackupData {
   exportedAt: string;
   workouts: Workout[];
   history: HistoryEntry[];
+  profile?: UserProfile;
+  measurements?: WeightEntry[];
+  lifetime?: LifetimeRecord[];
+  settings?: BackupSettings;
+}
+
+export interface BackupSource {
+  workouts: Workout[];
+  history: HistoryEntry[];
+  profile?: UserProfile;
+  measurements?: WeightEntry[];
+  lifetime?: LifetimeRecord[];
+  settings?: BackupSettings;
 }
 
 export function buildBackup(
-  workouts: Workout[],
-  history: HistoryEntry[],
+  source: BackupSource,
   now: Date = new Date(),
 ): BackupData {
   return {
     app: "tabata-timer",
     version: BACKUP_VERSION,
     exportedAt: now.toISOString(),
-    workouts,
-    history,
+    workouts: source.workouts,
+    history: source.history,
+    ...(source.profile ? { profile: source.profile } : {}),
+    ...(source.measurements ? { measurements: source.measurements } : {}),
+    ...(source.lifetime ? { lifetime: source.lifetime } : {}),
+    ...(source.settings ? { settings: source.settings } : {}),
   };
+}
+
+export interface ParsedBackup {
+  workouts: Workout[];
+  history: HistoryEntry[];
+  profile: UserProfile | null;
+  measurements: WeightEntry[];
+  lifetime: LifetimeRecord[];
+  settings: BackupSettings | null;
+  skipped: number;
 }
 
 export function parseBackup(
   text: string,
-): { ok: true; workouts: Workout[]; history: HistoryEntry[]; skipped: number } | { ok: false; error: string } {
+): ({ ok: true } & ParsedBackup) | { ok: false; error: string } {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
@@ -53,7 +94,10 @@ export function parseBackup(
   }
 
   if (obj.version > BACKUP_VERSION) {
-    return { ok: false, error: "This backup was made by a newer version of the app" };
+    return {
+      ok: false,
+      error: "This backup was made by a newer version of the app",
+    };
   }
 
   if (!Array.isArray(obj.workouts) || !Array.isArray(obj.history)) {
@@ -75,22 +119,94 @@ export function parseBackup(
     else skipped += 1;
   }
 
-  return { ok: true, workouts, history, skipped };
+  let profile: UserProfile | null = null;
+  if (obj.profile !== undefined) {
+    const result = UserProfileSchema.safeParse(obj.profile);
+    if (result.success) profile = result.data;
+    else skipped += 1;
+  }
+
+  const measurements: WeightEntry[] = [];
+  if (obj.measurements !== undefined) {
+    if (Array.isArray(obj.measurements)) {
+      for (const raw of obj.measurements) {
+        const result = WeightEntrySchema.safeParse(raw);
+        if (result.success) measurements.push(result.data);
+        else skipped += 1;
+      }
+    } else {
+      skipped += 1;
+    }
+  }
+
+  const lifetime: LifetimeRecord[] = [];
+  if (obj.lifetime !== undefined) {
+    if (Array.isArray(obj.lifetime)) {
+      for (const raw of obj.lifetime) {
+        const record = normalizeLifetimeRecord(raw);
+        if (record) lifetime.push(record);
+        else skipped += 1;
+      }
+    } else {
+      skipped += 1;
+    }
+  }
+
+  let settings: BackupSettings | null = null;
+  if (obj.settings !== undefined) {
+    const result = BackupSettingsSchema.safeParse(obj.settings);
+    if (result.success) settings = result.data;
+    else skipped += 1;
+  }
+
+  return {
+    ok: true,
+    workouts,
+    history,
+    profile,
+    measurements,
+    lifetime,
+    settings,
+    skipped,
+  };
 }
 
 function deepEqual(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-export function planImport(
-  existing: { workouts: Workout[]; history: HistoryEntry[] },
-  incoming: { workouts: Workout[]; history: HistoryEntry[] },
-): {
+export interface ImportSource {
+  workouts: Workout[];
+  history: HistoryEntry[];
+  measurements?: WeightEntry[];
+  profile?: UserProfile;
+  lifetime?: LifetimeRecord[];
+}
+
+export interface ImportIncoming {
+  workouts: Workout[];
+  history: HistoryEntry[];
+  measurements?: WeightEntry[];
+  profile?: UserProfile | null;
+  lifetime?: LifetimeRecord[];
+  settings?: BackupSettings | null;
+}
+
+export interface ImportPlan {
   workoutsToAdd: Workout[];
   entriesToAdd: HistoryEntry[];
+  measurementsToApply: WeightEntry[];
+  lifetimeToApply: LifetimeRecord[];
+  profileToApply: UserProfile | null;
+  settingsToApply: BackupSettings | null;
   duplicates: number;
   renamedCopies: number;
-} {
+}
+
+export function planImport(
+  existing: ImportSource,
+  incoming: ImportIncoming,
+): ImportPlan {
   const workoutsToAdd: Workout[] = [];
   let duplicates = 0;
   let renamedCopies = 0;
@@ -121,7 +237,48 @@ export function planImport(
     }
   }
 
-  return { workoutsToAdd, entriesToAdd, duplicates, renamedCopies };
+  const existingMeasurements = new Map(
+    (existing.measurements ?? []).map((entry) => [entry.date, entry]),
+  );
+  const measurementsToApply: WeightEntry[] = [];
+  for (const inc of incoming.measurements ?? []) {
+    const current = existingMeasurements.get(inc.date);
+    if (!current) {
+      measurementsToApply.push(inc);
+    } else if (inc.updatedAt > current.updatedAt) {
+      measurementsToApply.push(inc);
+    } else {
+      duplicates += 1;
+    }
+  }
+
+  const existingLifetime = existing.lifetime ?? [];
+  const existingById = new Map(
+    existingLifetime.map((record) => [record.id, record]),
+  );
+  const lifetimeToApply = mergeLifetimeRecords(
+    existingLifetime,
+    incoming.lifetime ?? [],
+  ).filter(
+    (record) => !deepEqual(existingById.get(record.id), record),
+  );
+
+  const profileToApply =
+    incoming.profile &&
+    (incoming.profile.updatedAt ?? 0) > (existing.profile?.updatedAt ?? 0)
+      ? incoming.profile
+      : null;
+
+  return {
+    workoutsToAdd,
+    entriesToAdd,
+    measurementsToApply,
+    lifetimeToApply,
+    profileToApply,
+    settingsToApply: incoming.settings ?? null,
+    duplicates,
+    renamedCopies,
+  };
 }
 
 export function backupFileName(now: Date = new Date()): string {

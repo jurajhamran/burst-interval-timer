@@ -11,10 +11,11 @@
 - Create and edit workouts with work/rest items, rounds, prepare countdown, round rest, and skip-last-rest options.
 - Run workouts with audio cues, vibration, and a progress ring.
 - Bottom navigation for Profile, Workouts, and Settings.
-- Profile with session stats, charts, history, body details, and daily weight tracking.
-- Optional Google sign-in to back up and sync workouts, history, and measurements across devices. Everything still works without an account.
+- Profile with session stats, adaptive training-volume charts (7 days to 1 year), lifetime totals, body details, target weight, and daily weight tracking.
+- Optional Google sign-in to back up and sync workouts, history, measurements, lifetime totals, and deletion markers across devices. Everything still works without an account.
 - Delete your account in Profile to erase the Firebase sign-in and all synced cloud data; local device data stays.
 - Settings for theme, sound, volume, vibration, and data backup/import.
+- Backups include workouts, history, body details, weight entries, lifetime totals, and training preferences.
 - Offline-ready PWA with install prompt support.
 
 ## Scripts
@@ -55,12 +56,12 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Specs live in `e2e/`: `home`, `editor`, `timer`, `history`, `profile`, `settings`, `privacy`. Fixtures in `e2e/fixtures`, shared helpers in `e2e/support`.
+Specs live in `e2e/`: `home`, `editor`, `timer`, `history`, `profile`, `settings`, `import`, `privacy`, `terms`. Fixtures in `e2e/fixtures`, shared helpers in `e2e/support`.
 
 ## Project structure
 
 - `src/components` - shared UI components
-- `src/features` - feature modules (timer, workouts, editor, settings, history, profile, auth, sync, backup, theme)
+- `src/features` - feature modules (timer, workouts, editor, settings, history, lifetime, profile, auth, sync, backup, theme)
 - `src/pages` - route pages
 - `src/lib` - helpers (audio, formatting, vibration)
 - `src/router.tsx` - TanStack Router (hash history) configuration

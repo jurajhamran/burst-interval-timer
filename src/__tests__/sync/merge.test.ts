@@ -229,6 +229,7 @@ describe("mergeSnapshot", () => {
         history: [history("h1", 100)],
         measurements: [weight("2024-01-01", 80)],
         lifetime: [lifetime("device-a", 3, 300, 10)],
+        tombstones: [],
       },
       {
         profile: null,
@@ -236,6 +237,7 @@ describe("mergeSnapshot", () => {
         history: [history("h2", 200)],
         measurements: [weight("2024-01-02", 79)],
         lifetime: [lifetime("device-b", 2, 200, 10)],
+        tombstones: [],
       },
     );
 
